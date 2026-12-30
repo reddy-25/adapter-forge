@@ -98,6 +98,8 @@ other adapters, tuning only learning rate and rank; (3) full runs for the winner
 - Registry: one registered model per adapter, aliases `candidate` and `champion`. Serving loads each adapter's
   `champion`; promotion and rollback move the alias.
 - Router training runs: accuracy, per-class precision/recall, confusion matrix, chosen threshold.
+- Weights & Biases is optional: when `WANDB_API_KEY` is set, the trainer reports to both (`report_to`), for its charts
+  and shareable reports. MLflow stays the source of truth (registry, self-hosted, no account needed).
 
 ## 6. Router
 
