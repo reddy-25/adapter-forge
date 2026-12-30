@@ -1,0 +1,23 @@
+# Same as spike-lora with a 4-bit base. On MPS this fails clearly (see docs/spike.md) unless fallback is set.
+run_name: ledger-spike-qlora
+base_model: Qwen/Qwen2.5-1.5B-Instruct
+quant: 4bit
+on_unsupported_quant: error
+device: auto
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: all-linear
+optim:
+  learning_rate: 2.0e-4
+  epochs: 1
+  per_device_batch: 4
+  effective_batch: 8
+data:
+  adapter: ledger
+  version: v1
+  limit_train: 400
+  limit_eval: 50
+max_seq_len: 384
+seed: 42
