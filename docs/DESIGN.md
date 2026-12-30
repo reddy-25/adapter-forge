@@ -73,7 +73,7 @@ unseen formats. Sweeps optimize validation; the test set is scored once for the 
 - Device chosen at runtime: `cuda` → `mps` → `cpu`. CUDA-only extras switch on when present: 4-bit QLoRA
   (`bitsandbytes`), flash-attention, vLLM rollouts for GRPO.
 - Base model: a ~1.5–2B instruct model (Qwen family candidate) for iteration; 3–4B only if evals need it. Chosen in
-  the spike (section 9) on speed and baseline quality.
+  the spike (section 11) on speed and baseline quality.
 - One YAML config per adapter run: base model, `quant: none | 4bit`, LoRA rank / alpha / dropout / target modules,
   learning rate and schedule, warmup, epochs, effective batch size, max sequence length, seed, dataset version.
 - Chat template of the base model; loss on the assistant tokens only.
@@ -120,7 +120,53 @@ other adapters, tuning only learning rate and rank; (3) full runs for the winner
 - Benchmarks (CUDA, later): multi-LoRA vs. separate merged models (memory, throughput, latency); llm-d routing vs.
   round-robin.
 
-## 8. Repo layout (planned)
+## 8. Tools: MCP servers and embedding-based tool selection
+
+`k8s-fix`, `rca` and `promql` act through tools exposed as MCP servers, one per system:
+
+| Server | Used by | Source |
+|---|---|---|
+| Kubernetes | `k8s-fix` (read + write), `rca` (read: pods, events, logs, rollout history) | an existing open-source Kubernetes MCP server if its tools and permission model are good enough (read-only mode, no namespace deletion); otherwise our own thin server over the Kubernetes API |
+| Prometheus | `promql` (run and check queries), `rca` (abnormal metrics), orchestrator verify step | existing open-source Prometheus MCP server if it covers instant/range queries and series metadata; else our own |
+| Jenkins | `jenkins-pipeline` checks, `rca` (recent builds and deploys as "recent changes") | existing open-source server if usable; else our own over the Jenkins REST API |
+
+Forbidden actions (deleting namespaces, scaling system workloads, editing RBAC) are blocked in the server or a policy
+layer in front of it, not left to the model.
+
+**Tool selection.** The three servers together expose 50+ tools, and the model has ~1.5B parameters and a limited
+context: sending every schema costs thousands of prompt tokens and makes wrong tool calls more likely. So each request
+is embedded, matched against embeddings of each tool's name + description + argument names, and only the top-k tool
+schemas go into the prompt (k tuned on validation; the agent can ask for "more tools" once if none fit).
+
+Measured per adapter, on the held-out tasks:
+- tool recall@k: share of the reference trajectory's tools that are in the selected set
+- prompt tokens saved: all tools vs. selected tools
+- task accuracy (the adapter's automatic check) with all tools vs. selected tools vs. the oracle tool set
+
+## 9. SRE orchestrator (after the adapters work)
+
+One request ("checkout latency is up", or an alert payload) runs a fixed pipeline of subagents. Each subagent is the
+same base model with a different adapter, served by the same vLLM instance:
+
+```
+alert / request
+   └─▶ diagnose (rca adapter, read-only k8s + prometheus + jenkins tools)
+          └─▶ fix (k8s-fix adapter, write tools behind policy)       ← only if diagnosis confidence ≥ threshold
+                 └─▶ verify recovery (promql adapter: the SLO query that fired, compared with its threshold)
+                        └─▶ report: root cause, actions taken, evidence, recovered yes/no
+```
+
+- Budgets per request: max tool calls, max tokens and wall-clock per step and overall; the run stops cleanly when one
+  is exhausted.
+- Timeouts on every model and tool call; retries only for idempotent reads.
+- Explicit failure handling: low-confidence diagnosis → report and stop without fixing; a fix that fails verification
+  → roll back if the action is reversible, then escalate; every failure ends in a structured report, never silence.
+- One OpenTelemetry trace per request: a span per step, per model call (adapter, tokens, latency) and per tool call
+  (server, tool, arguments hash, result size), plus the routing and tool-selection decisions.
+- Evaluated end to end in the kind sandbox with injected faults: diagnosis top-1, fix success (cluster healthy), time
+  to recovery, budget overruns, and wrong-fix rate.
+
+## 10. Repo layout
 
 ```
 forge/            python package
@@ -136,7 +182,7 @@ docker-compose.yml  MLflow + Postgres (+ MinIO), Prometheus, Jenkins
 docs/             DESIGN.md, writeup.md (when shipped)
 ```
 
-## 9. Milestones
+## 11. Milestones
 
 0. **Spike**: train a tiny PEFT LoRA adapter for `ledger` on MPS (measure speed), log it to MLflow, serve base + 2
    adapters with vLLM-Metal (or llama.cpp), check `bitsandbytes` 4-bit on MPS, pick the base model.
@@ -146,7 +192,7 @@ docs/             DESIGN.md, writeup.md (when shipped)
 4. CUDA run: QLoRA table, serving benchmarks, GRPO for `k8s-fix`.
 5. Demo UI, README results, write-up, portfolio site.
 
-## 10. Open questions
+## 12. Open questions
 - Does vLLM-Metal support multiple LoRA adapters per request? Does `bitsandbytes` 4-bit work on MPS?
 - Base model choice (license, chat template, tool-calling format for `k8s-fix`).
 - How large the incident bundles get, and how to trim them to fit the context (8–16k tokens).
