@@ -1,0 +1,52 @@
+{
+  "n": 100,
+  "scores": {
+    "none": {
+      "valid_json_rate": 1.0,
+      "exact_match_rate": 0.01,
+      "mean_field_accuracy": 0.7183333333333333,
+      "acc_amount": 1.0,
+      "acc_direction": 0.44,
+      "acc_merchant": 0.87,
+      "acc_category": 0.42,
+      "acc_balance": 0.73,
+      "acc_date": 0.85,
+      "tokens_per_s_sequential": 32.24893910361595
+    },
+    "ledger": {
+      "valid_json_rate": 1.0,
+      "exact_match_rate": 0.77,
+      "mean_field_accuracy": 0.96,
+      "acc_amount": 1.0,
+      "acc_direction": 0.82,
+      "acc_merchant": 1.0,
+      "acc_category": 0.94,
+      "acc_balance": 1.0,
+      "acc_date": 1.0,
+      "tokens_per_s_sequential": 31.318668907388687
+    },
+    "ledger-small": {
+      "valid_json_rate": 1.0,
+      "exact_match_rate": 0.73,
+      "mean_field_accuracy": 0.94,
+      "acc_amount": 1.0,
+      "acc_direction": 0.86,
+      "acc_merchant": 1.0,
+      "acc_category": 0.9,
+      "acc_balance": 0.89,
+      "acc_date": 0.99,
+      "tokens_per_s_sequential": 32.67005021364891
+    }
+  },
+  "share_of_outputs_that_differ": {
+    "none vs ledger": 0.98,
+    "none vs ledger-small": 0.98,
+    "ledger vs ledger-small": 0.22
+  },
+  "example": {
+    "none": "{\"amount\": 39895.0, \"direction\": \"credit\", \"merchant\": \"ananya.kulkarni4@okhdfcbank\", \"category\": \"transfer\", \"balance\": null, \"date\": \"2023-09-23\"}",
+    "ledger": "{\"amount\": 39895.0, \"direction\": \"credit\", \"merchant\": \"ananya.kulkarni4@okhdfcbank\", \"category\": \"transfer\", \"balance\": null, \"date\": \"2026-09-23\"}",
+    "ledger-small": "{\"amount\": 39895.0, \"direction\": \"credit\", \"merchant\": \"ananya.kulkarni4@okhdfcbank\", \"category\": \"transfer\", \"balance\": null, \"date\": \"2026-09-23\"}"
+  },
+  "sms": "Dear SBI UPI User, ur A/cX2688 credited by Rs39895.0 on 23Sep26 by (Ref no 466603553929) from ananya.kulkarni4@okhdfcbank"
+}

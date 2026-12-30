@@ -4,7 +4,9 @@ One small open base model, several LoRA adapters each fine-tuned for a real engi
 adapter for a request, and multi-LoRA serving with vLLM, then llm-d on Kubernetes. Every adapter has an automatic,
 verifiable eval and is compared against the base model and a prompted frontier model.
 
-Status: design, nothing built yet. Numbers in this repo appear only after they are measured, with the hardware stated.
+Status: milestone 0 (spike) done, see [spike.md](spike.md): base model chosen, LoRA and QLoRA train on MPS, vLLM-Metal
+serves the base + 2 PEFT adapters per request. Numbers in this repo appear only after they are measured, with the
+hardware stated.
 
 ## 1. Goals and non-goals
 
@@ -70,18 +72,22 @@ unseen formats. Sweeps optimize validation; the test set is scored once for the 
 ## 4. Training
 
 - PyTorch, Hugging Face `transformers`, `PEFT` (LoRA), `TRL` (SFT now, GRPO later).
-- Device chosen at runtime: `cuda` → `mps` → `cpu`. CUDA-only extras switch on when present: 4-bit QLoRA
-  (`bitsandbytes`), flash-attention, vLLM rollouts for GRPO.
-- Base model: a ~1.5–2B instruct model (Qwen family candidate) for iteration; 3–4B only if evals need it. Chosen in
-  the spike (section 11) on speed and baseline quality.
+- Device chosen at runtime: `cuda` → `mps` → `cpu`. 4-bit QLoRA (`bitsandbytes`) is enabled where a probe shows it
+  works (CUDA, and MPS with bitsandbytes ≥ 0.51 per the spike). CUDA-only extras: flash-attention, vLLM rollouts for
+  GRPO.
+- Base model: **Qwen3-1.7B** (Apache-2.0), thinking mode off. Chosen in the spike over Qwen2.5-1.5B-Instruct: higher
+  baseline and post-LoRA scores on `ledger` (exact match 0.78 vs. 0.61 with the same recipe) and a native
+  tool-calling format, at ~18% lower training throughput. 3–4B only if evals need it.
 - One YAML config per adapter run: base model, `quant: none | 4bit`, LoRA rank / alpha / dropout / target modules,
   learning rate and schedule, warmup, epochs, effective batch size, max sequence length, seed, dataset version.
-- Chat template of the base model; loss on the assistant tokens only.
+- Chat template of the base model; loss on the assistant tokens only (TRL conversational prompt/completion rows).
 
 ### LoRA vs. QLoRA
 Same data, seed, rank and steps; only the base precision changes. Compare peak memory, time, tokens/s and eval score.
-QLoRA adapters are evaluated on both the full-precision base and a 4-bit base. `bitsandbytes` on MPS is unreliable, so
-the definitive table comes from a CUDA run; on the Mac, QLoRA runs only if the spike shows it works.
+QLoRA adapters are evaluated on both the full-precision base and a 4-bit base. The spike showed bitsandbytes 0.51 NF4
+works on MPS (peak memory 4.9 GB vs. 7.4 GB for bf16 LoRA on Qwen2.5-1.5B), so a preliminary table comes from the Mac;
+the definitive one still comes from a CUDA run. If the 4-bit probe fails, the run stops with a clear error or, if
+configured, falls back to LoRA with a logged warning.
 
 ### Hyperparameter search
 Optuna with an MLflow callback (each trial is a run). Search space: learning rate 5e-5–5e-4 (log), rank 8/16/32/64,
@@ -112,8 +118,9 @@ other adapters, tuning only learning rate and rank; (3) full runs for the winner
 ## 7. Serving
 
 - vLLM with `--enable-lora`: one copy of the base model, adapters chosen per request through the OpenAI-compatible
-  API (`model` = adapter name). On the Mac via the community vLLM-Metal plugin if it supports multi-LoRA (spike);
-  otherwise llama.cpp's multi-LoRA server locally, and vLLM on CUDA.
+  API (`model` = adapter name). On the Mac via vLLM-Metal, which the spike showed serves multiple PEFT adapters as
+  they are (mixed-adapter continuous batching: 334 output tok/s aggregate on an M3 Pro); vLLM on CUDA. llama.cpp is
+  no longer needed.
 - llm-d on Kubernetes: inference gateway with adapter-aware and cache-aware routing in front of vLLM pods. Developed
   in kind (with its GPU-free simulator if it fits); real throughput numbers only from an NVIDIA run.
 - A thin API in front: router → gateway, with OpenTelemetry traces (router decision, adapter, latency, tokens).
@@ -170,30 +177,45 @@ alert / request
 
 ```
 forge/            python package
+  core/           settings, structured logging, OpenTelemetry, composition root (constructor injection)
   data/           generators and loaders per adapter
-  train/          SFT (and later GRPO) entry points, device + quant handling
+  train/          SFT (and later GRPO) entry points, device + quant handling, MLflow tracking/registry
   evals/          checkers per adapter, eval runner (base / adapter / frontier)
-  router/         embedding classifier
-  serve/          API in front of vLLM
-configs/          YAML per adapter and sweep
-sandbox/          kind configs, fault injectors, OTel Demo, Jenkins, Prometheus
-deploy/           vLLM and llm-d manifests
-docker-compose.yml  MLflow + Postgres (+ MinIO), Prometheus, Jenkins
-docs/             DESIGN.md, writeup.md (when shipped)
+  router/         embedding classifier (interface + `none` fallback today)
+  serve/          API in front of vLLM: controllers / services / repositories / models
+  tools/          (planned) MCP clients and embedding-based tool selection
+  orchestrator/   (planned) SRE diagnose → fix → verify pipeline
+configs/          YAML per adapter run and sweep
+scripts/spike/    milestone 0 measurement scripts
+sandbox/          (planned) kind configs, fault injectors, OTel Demo, Jenkins, Prometheus, MCP servers
+deploy/           (planned) vLLM and llm-d manifests
+docker-compose.yml  MLflow + Postgres today; Prometheus, Jenkins later
+docs/             DESIGN.md, spike.md, writeup.md (when shipped)
 ```
 
 ## 11. Milestones
 
-0. **Spike**: train a tiny PEFT LoRA adapter for `ledger` on MPS (measure speed), log it to MLflow, serve base + 2
-   adapters with vLLM-Metal (or llama.cpp), check `bitsandbytes` 4-bit on MPS, pick the base model.
-1. Harness + `ledger`, `jenkins-pipeline`, `promql` adapters with evals, LoRA vs. QLoRA, sweeps.
-2. Sandbox adapters: `rca`, `k8s-fix` (SFT).
-3. Router, vLLM multi-LoRA serving, llm-d manifests.
-4. CUDA run: QLoRA table, serving benchmarks, GRPO for `k8s-fix`.
-5. Demo UI, README results, write-up, portfolio site.
+0. **Spike (done)**: project skeleton, `ledger` data + checker, training harness, MLflow; base model chosen
+   (Qwen3-1.7B); LoRA and QLoRA measured on MPS; vLLM-Metal serves base + 2 PEFT adapters per request.
+1. **`ledger` properly, then `promql` and `jenkins-pipeline`**: frontier-model baseline in the eval runner; error
+   analysis on `ledger`; Optuna sweeps on `ledger` (validation only, test scored once); preliminary LoRA vs. QLoRA
+   table on MPS; eval of the registered `candidate` → promote to `champion`. Then the `promql` generator + seeded
+   Prometheus checker and the `jenkins-pipeline` generator + lint/run checker, each with base vs. adapter vs. frontier.
+2. **Sandbox, MCP tools, `rca` and `k8s-fix`**: kind sandbox with fault injection; Kubernetes, Prometheus and Jenkins
+   MCP servers (existing ones evaluated first); embedding-based tool selection with recall@k, tokens saved and task
+   accuracy (all vs. selected tools); SFT data by distillation; `rca` and `k8s-fix` adapters with their checks.
+3. **Router and serving**: embedding router with `none` fallback and threshold; vLLM multi-LoRA serving the
+   `champion` of each adapter from the registry; API with OpenTelemetry; llm-d manifests developed in kind.
+4. **SRE orchestrator**: diagnose (`rca`) → fix (`k8s-fix`) → verify (`promql`) on one vLLM server, with budgets,
+   timeouts, explicit failure handling and one trace per request; end-to-end eval on injected faults.
+5. **CUDA run**: definitive QLoRA table, serving benchmarks (multi-LoRA vs. merged, llm-d routing vs. round-robin),
+   GRPO for `k8s-fix`.
+6. Demo UI, README results, write-up, portfolio site.
 
 ## 12. Open questions
-- Does vLLM-Metal support multiple LoRA adapters per request? Does `bitsandbytes` 4-bit work on MPS?
-- Base model choice (license, chat template, tool-calling format for `k8s-fix`).
+- Answered by the spike: vLLM-Metal serves multi-LoRA (yes), bitsandbytes 4-bit on MPS (yes, 0.51), base model (Qwen3-1.7B).
+- Which existing Kubernetes / Prometheus / Jenkins MCP servers are good enough (tool coverage, read-only mode,
+  permission model), and how many tools do they expose in total.
+- Does QLoRA on MPS lose quality against LoRA at equal steps (milestone 1 table)?
 - How large the incident bundles get, and how to trim them to fit the context (8–16k tokens).
 - GPU provider and budget for milestone 4.
