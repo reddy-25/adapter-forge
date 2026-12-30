@@ -48,7 +48,8 @@ def resolve_quant(
 
 
 class TorchCapabilities:
-    """Real probes. bitsandbytes is trusted only on CUDA: the spike (docs/spike.md) records why not on MPS."""
+    """Real probes. For 4-bit, a tiny NF4 layer is quantized and run on the device, because whether bitsandbytes
+    works off CUDA depends on its version (0.51 works on MPS, see docs/spike.md)."""
 
     def cuda(self) -> bool:
         import torch
@@ -61,10 +62,16 @@ class TorchCapabilities:
         return bool(torch.backends.mps.is_available())
 
     def bitsandbytes_4bit(self, device: Device) -> bool:
-        if device != "cuda":
-            return False
         try:
-            import bitsandbytes  # noqa: F401
+            import bitsandbytes as bnb
+            import torch
         except ImportError:
+            return False
+        if device == "cuda":
+            return True
+        try:
+            layer = bnb.nn.Linear4bit(64, 64, bias=False, compute_dtype=torch.bfloat16, quant_type="nf4").to(device)
+            layer(torch.ones(1, 64, device=device, dtype=torch.bfloat16))
+        except Exception:  # any failure here means "not usable", whatever bitsandbytes raised
             return False
         return True

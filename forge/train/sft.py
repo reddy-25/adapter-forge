@@ -122,7 +122,7 @@ class SftTrainer:
             max_steps=cfg.optim.max_steps or -1,
             learning_rate=cfg.optim.learning_rate,
             lr_scheduler_type=cfg.optim.scheduler,
-            warmup_ratio=cfg.optim.warmup_ratio,
+            warmup_steps=cfg.optim.warmup_ratio,  # a float < 1 is read as a ratio of total steps
             weight_decay=cfg.optim.weight_decay,
             per_device_train_batch_size=cfg.optim.per_device_batch,
             per_device_eval_batch_size=cfg.optim.per_device_batch,
