@@ -9,3 +9,15 @@ __pycache__/
 /mlruns/
 /mlartifacts/
 *.safetensors
+/data/
+!/tests/fixtures/
+*.bin
+*.gguf
+*.pt
+*.pth
+*.ckpt
+wandb/
+.mypy_cache/
+.ruff_cache/
+/vendor/
+.venv-vllm/
