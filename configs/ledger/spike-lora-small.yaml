@@ -1,0 +1,22 @@
+# Second tiny adapter for the multi-LoRA serving spike: smaller rank, attention only, fewer examples.
+run_name: ledger-spike-lora-small-qwen3
+base_model: Qwen/Qwen3-1.7B
+quant: none
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj]
+optim:
+  learning_rate: 3.0e-4
+  epochs: 1
+  per_device_batch: 4
+  effective_batch: 8
+data:
+  adapter: ledger
+  version: v1
+  limit_train: 160
+  limit_eval: 20
+max_seq_len: 384
+seed: 7
+register_as: ledger-small

@@ -1,0 +1,25 @@
+# Milestone 0 spike, base-model comparison: same run as spike-lora.yaml on Qwen3-1.7B.
+run_name: ledger-spike-lora-qwen3
+base_model: Qwen/Qwen3-1.7B
+quant: none
+device: auto
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: all-linear
+optim:
+  learning_rate: 2.0e-4
+  scheduler: cosine
+  warmup_ratio: 0.05
+  epochs: 1
+  per_device_batch: 4
+  effective_batch: 8
+data:
+  adapter: ledger
+  version: v1
+  limit_train: 400
+  limit_eval: 50
+max_seq_len: 384
+seed: 42
+register_as: ledger

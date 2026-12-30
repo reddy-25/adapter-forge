@@ -16,7 +16,7 @@ jobs:
           cache: pip
       # CPU-only: the tests cover data, checkers, config and device logic, never model weights.
       - run: pip install -e ".[serve,dev]"
-      - run: ruff check forge tests
-      - run: ruff format --check forge tests
+      - run: ruff check forge tests scripts
+      - run: ruff format --check forge tests scripts
       - run: mypy
       - run: pytest
