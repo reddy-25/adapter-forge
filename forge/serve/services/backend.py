@@ -19,14 +19,17 @@ class InferenceBackend:
         backend: Literal["vllm", "llama-cpp"],
         base_model: str,
         adapters: AdapterRepository,
+        extra_body: dict[str, Any] | None = None,
     ) -> None:
         self._client = client
         self._backend = backend
         self._base_model = base_model
         self._adapters = adapters
+        self._extra = extra_body or {}
 
     async def chat(self, messages: list[ChatMessage], adapter: str, max_tokens: int) -> tuple[str, Usage]:
         body: dict[str, Any] = {
+            **self._extra,
             "messages": [m.model_dump() for m in messages],
             "max_tokens": max_tokens,
             "temperature": 0,

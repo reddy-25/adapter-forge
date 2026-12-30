@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     inference_backend: Literal["vllm", "llama-cpp"] = "vllm"
     inference_timeout_s: float = Field(default=60.0, gt=0)
     serve_adapters: list[str] = Field(default_factory=lambda: ["ledger"])
+    # merged into every backend request, e.g. {"chat_template_kwargs": {"enable_thinking": false}} for Qwen3
+    inference_extra_body: dict[str, Any] = Field(default_factory=dict)
 
     @property
     def wandb_enabled(self) -> bool:
