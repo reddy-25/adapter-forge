@@ -24,6 +24,8 @@ class Usage(BaseModel):
 class CompletionResponse(BaseModel):
     adapter: str
     routed: bool
+    confidence: float | None = None
+    reason: str = ""
     content: str
     usage: Usage
 

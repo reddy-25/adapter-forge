@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adapter Forge</title>
+<style>
+  :root { --fg: #1d2330; --muted: #667085; --line: #e4e7ec; --accent: #3056d3; --bg: #fafbfc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color: var(--fg); background: var(--bg); }
+  main { max-width: 860px; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.sub { color: var(--muted); margin: 0 0 24px; }
+  textarea { width: 100%; min-height: 150px; padding: 12px; border: 1px solid var(--line); border-radius: 8px;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: #fff; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 10px 0 20px; flex-wrap: wrap; }
+  select, button { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font: inherit; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
+  .chips button { font-size: 13px; color: var(--muted); cursor: pointer; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .meta { display: flex; gap: 18px; color: var(--muted); font-size: 13px; margin-bottom: 8px; flex-wrap: wrap; }
+  .meta b { color: var(--fg); font-weight: 600; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.45 ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Adapter Forge</h1>
+  <p class="sub">One Qwen3-1.7B base, one LoRA adapter per task. The router picks the adapter, or sends the request
+    to the base model when no adapter fits.</p>
+  <div class="row chips" id="examples"></div>
+  <textarea id="prompt" placeholder="Paste a bank SMS, ask a metrics question, describe a pipeline..."></textarea>
+  <div class="row">
+    <select id="adapter"><option value="">Route automatically</option></select>
+    <button class="primary" id="send">Send</button>
+  </div>
+  <div class="card" id="out" hidden>
+    <div class="meta" id="meta"></div>
+    <pre id="content"></pre>
+  </div>
+</main>
+<script>
+const EXAMPLES = {
+  "Bank SMS": "Sent Rs.1249.00\nFrom HDFC Bank A/C *4821\nTo Swiggy\nOn 12/03/26\nRef 509812345678",
+  "PromQL": "What is the p95 latency of the checkout service over the last 5 minutes?",
+  "Jenkinsfile": "Write a declarative Jenkinsfile on a Kubernetes pod agent that builds and tests a Go app, retries the test step 3 times, times out after 30 minutes and emails dev-team@example.com if the build fails.",
+  "Off-topic": "Give me a recipe for lemon rice.",
+};
+const box = document.getElementById("prompt");
+for (const [label, text] of Object.entries(EXAMPLES)) {
+  const b = document.createElement("button");
+  b.textContent = label; b.onclick = () => { box.value = text; };
+  document.getElementById("examples").appendChild(b);
+}
+fetch("/v1/adapters").then(r => r.json()).then(list => {
+  const sel = document.getElementById("adapter");
+  for (const a of list) { const o = document.createElement("option"); o.value = a.name; o.textContent = a.name; sel.appendChild(o); }
+});
+document.getElementById("send").onclick = async () => {
+  const adapter = document.getElementById("adapter").value || null;
+  const body = { messages: [{ role: "user", content: box.value }], adapter, max_tokens: 700 };
+  const t0 = performance.now();
+  const r = await fetch("/v1/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json();
+  const ms = Math.round(performance.now() - t0);
+  const meta = document.getElementById("meta");
+  meta.replaceChildren();
+  const add = (k, v) => { const s = document.createElement("span"); s.append(k + " "); const b = document.createElement("b"); b.textContent = v; s.append(b); meta.append(s); };
+  if (r.ok) {
+    add("adapter", data.adapter);
+    add("routing", data.routed ? data.reason : "named");
+    if (data.confidence != null) add("confidence", data.confidence.toFixed(2));
+    add("tokens", data.usage.completion_tokens);
+    add("latency", ms + " ms");
+    document.getElementById("content").textContent = data.content;
+  } else {
+    add("error", r.status);
+    document.getElementById("content").textContent = JSON.stringify(data, null, 2);
+  }
+  document.getElementById("out").hidden = false;
+};
+</script>
+</body>
+</html>

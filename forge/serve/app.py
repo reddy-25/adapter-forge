@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 
 from forge.core.container import Container, build_container
 from forge.router.base import FallbackRouter, Router
@@ -50,6 +51,12 @@ def create_app(container: Container | None = None, router: Router | None = None)
 
     app = FastAPI(title="Adapter Forge", lifespan=lifespan)
     app.include_router(completions_router)
+
+    static = Path(__file__).parent / "static"
+
+    @app.get("/", include_in_schema=False)
+    async def index() -> FileResponse:
+        return FileResponse(static / "index.html")
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

@@ -21,9 +21,12 @@ class CompletionService:
     async def complete(self, req: CompletionRequest) -> CompletionResponse:
         with self._tracer.start_as_current_span("completion") as span:
             routed = req.adapter is None
+            confidence: float | None = None
+            reason = "named by the caller"
             if req.adapter is None:
                 decision = self._router.route(req.messages[-1].content)
                 adapter = decision.adapter
+                confidence, reason = decision.confidence, decision.reason
                 span.set_attributes(
                     {"forge.router.confidence": decision.confidence, "forge.router.reason": decision.reason}
                 )
@@ -39,4 +42,6 @@ class CompletionService:
                     "gen_ai.usage.output_tokens": usage.completion_tokens,
                 }
             )
-            return CompletionResponse(adapter=adapter, routed=routed, content=content, usage=usage)
+            return CompletionResponse(
+                adapter=adapter, routed=routed, confidence=confidence, reason=reason, content=content, usage=usage
+            )
