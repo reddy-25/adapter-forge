@@ -1,0 +1,37 @@
+"""Model client for the orchestrator: one OpenAI-compatible server (vLLM) holding every adapter; the adapter is the
+`model` field. Timeouts on every call; model calls are not retried blindly (only transport errors, once)."""
+
+from __future__ import annotations
+
+from typing import Any, Protocol
+
+import httpx
+
+from forge.core.errors import UpstreamError
+
+Messages = list[dict[str, str]]
+
+
+class ChatModel(Protocol):
+    def chat(self, adapter: str, messages: Messages, max_tokens: int, timeout_s: float) -> tuple[str, int]: ...
+
+
+class OpenAICompatChat:
+    def __init__(self, base_url: str, extra_body: dict[str, Any] | None = None) -> None:
+        self._client = httpx.Client(base_url=base_url)
+        self._extra = extra_body or {}
+
+    def chat(self, adapter: str, messages: Messages, max_tokens: int, timeout_s: float) -> tuple[str, int]:
+        body = {**self._extra, "model": adapter, "messages": messages, "max_tokens": max_tokens, "temperature": 0}
+        for attempt in range(2):
+            try:
+                resp = self._client.post("/chat/completions", json=body, timeout=timeout_s)
+                break
+            except httpx.TransportError as e:
+                if attempt:
+                    raise UpstreamError(f"model server unreachable: {e}") from e
+        if resp.status_code >= 400:
+            raise UpstreamError(f"model server returned {resp.status_code}: {resp.text[:200]}")
+        data = resp.json()
+        usage = data.get("usage") or {}
+        return data["choices"][0]["message"]["content"] or "", int(usage.get("total_tokens", 0))

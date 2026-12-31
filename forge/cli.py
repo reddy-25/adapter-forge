@@ -303,6 +303,24 @@ def _serve_plan(args: argparse.Namespace, c: Container) -> None:
     )
 
 
+def _sre_eval(args: argparse.Namespace, c: Container) -> None:
+    from forge.orchestrator.evaluate import run_kind, run_simulated, scenarios, summarize
+    from forge.orchestrator.llm import OpenAICompatChat
+    from forge.orchestrator.models import Budget
+
+    model = OpenAICompatChat(args.endpoint, c.settings.inference_extra_body)
+    tracer = c.tracer_provider.get_tracer("forge.orchestrator")
+    scs = scenarios(args.per_fault)
+    budget = Budget(max_seconds=args.max_seconds)
+    runner = run_kind if args.backend == "kind" else run_simulated
+    rows = runner(model, tracer, scs, budget)
+    summary = summarize(rows)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"backend": args.backend, "summary": summary, "runs": rows}, indent=2, default=str))
+    print(json.dumps(summary, indent=2))
+
+
 def _analyze(args: argparse.Namespace, _: Container) -> None:
     from forge.evals.analysis import breakdown, load_rows, markdown
 
@@ -405,6 +423,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--max-lora-rank", type=int, default=32)
     sp.add_argument("--cache", default="outputs/serve")
     sp.set_defaults(fn=_serve_plan)
+
+    se = sub.add_parser("sre-eval", help="end-to-end orchestrator eval on injected faults")
+    se.add_argument("--backend", default="sim", choices=["sim", "kind"])
+    se.add_argument("--endpoint", default="http://127.0.0.1:8101/v1")
+    se.add_argument("--per-fault", type=int, default=2)
+    se.add_argument("--max-seconds", type=float, default=180.0)
+    se.add_argument("--out", default="outputs/evals/sre-eval.json")
+    se.set_defaults(fn=_sre_eval)
 
     a = sub.add_parser("analyze", help="per-group error breakdown of a predictions file")
     a.add_argument("--predictions", required=True)
