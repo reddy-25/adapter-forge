@@ -19,12 +19,24 @@ class ChatModel(Protocol):
 
 
 class OpenAICompatChat:
-    def __init__(self, base_url: str, extra_body: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        extra_body: dict[str, Any] | None = None,
+        schemas: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
+        """`schemas`: adapter → JSON schema sent as `response_format` (constrained decoding) for that adapter."""
         self._client = httpx.Client(base_url=base_url)
         self._extra = extra_body or {}
+        self._schemas = schemas or {}
 
     def chat(self, adapter: str, messages: Messages, max_tokens: int, timeout_s: float) -> tuple[str, int]:
         body = {**self._extra, "model": adapter, "messages": messages, "max_tokens": max_tokens, "temperature": 0}
+        if adapter in self._schemas:
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": adapter, "schema": self._schemas[adapter]},
+            }
         for attempt in range(2):
             try:
                 resp = self._client.post("/chat/completions", json=body, timeout=timeout_s)

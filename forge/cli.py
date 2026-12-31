@@ -307,8 +307,9 @@ def _sre_eval(args: argparse.Namespace, c: Container) -> None:
     from forge.orchestrator.evaluate import run_kind, run_simulated, scenarios, summarize
     from forge.orchestrator.llm import OpenAICompatChat
     from forge.orchestrator.models import Budget
+    from forge.orchestrator.schemas import structured
 
-    model = OpenAICompatChat(args.endpoint, c.settings.inference_extra_body)
+    model = OpenAICompatChat(args.endpoint, c.settings.inference_extra_body, structured() if args.structured else None)
     tracer = c.tracer_provider.get_tracer("forge.orchestrator")
     scs = scenarios(args.per_fault)
     budget = Budget(max_seconds=args.max_seconds)
@@ -317,7 +318,13 @@ def _sre_eval(args: argparse.Namespace, c: Container) -> None:
     summary = summarize(rows)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"backend": args.backend, "summary": summary, "runs": rows}, indent=2, default=str))
+    out.write_text(
+        json.dumps(
+            {"backend": args.backend, "structured": args.structured, "summary": summary, "runs": rows},
+            indent=2,
+            default=str,
+        )
+    )
     print(json.dumps(summary, indent=2))
 
 
@@ -430,6 +437,7 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("--per-fault", type=int, default=2)
     se.add_argument("--max-seconds", type=float, default=180.0)
     se.add_argument("--out", default="outputs/evals/sre-eval.json")
+    se.add_argument("--structured", action="store_true", help="JSON-schema constrained decoding for rca / k8s-fix")
     se.set_defaults(fn=_sre_eval)
 
     a = sub.add_parser("analyze", help="per-group error breakdown of a predictions file")
