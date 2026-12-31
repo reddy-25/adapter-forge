@@ -68,7 +68,22 @@ multi-tool tasks like RCA still get only 30% of their tools in the top 8.
 
 ## Serving and the SRE loop
 
-_Measured in milestones 3–4; see the sections below once the runs finish._
+**Serving.** `forge serve-plan` reads every `champion` alias from the MLflow registry and starts vLLM (vllm-metal on
+the Mac) with the base plus all five adapters as LoRA modules. The PEFT adapters load as they are. Served scores
+match local PyTorch on the same examples (ledger 0.68 / 0.68, k8s-fix 0.88 / 0.88, jenkins 0.867 / 0.867, rca 0.68
+vs 0.70, promql 0.40 vs 0.44). Mixed traffic over six targets reached 157 output tok/s at 32 concurrent requests
+(p95 36 s) on a laptop GPU shared with Docker. Through the API, the router picked the expected adapter for 96% of
+held-out requests and added 15 ms at p50.
+
+**SRE loop.** On 20 injected faults in the simulator, the loop (rca adapter → confidence gate → k8s-fix adapter →
+policy → apply → verify → rollback) recovered 60% of incidents with free-form JSON and 75% with JSON-schema
+constrained decoding. The difference has one cause: on cluster snapshots unlike its training bundles, the rca
+adapter sometimes repeats one line until its token budget is gone. Its diagnosis was right, but the JSON never
+closed. Bounding the evidence list with a schema fixed every case, and a repetition penalty fixed none. The gate
+stopped the loop from acting in every run where the diagnosis was untrusted, and both wrong fixes were rolled back.
+Two problems showed up only when the loop met kind: busybox ignores SIGTERM, so pods took 30 s to stop and
+`rollout undo` found no history yet; and deleting a ConfigMap doesn't restart pods. The offline simulator had
+modelled neither, which is why a live check exists at all.
 
 ## What is not here
 

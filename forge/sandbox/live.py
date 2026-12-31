@@ -67,8 +67,26 @@ def apply(cluster: Cluster) -> None:
     for m in items:
         if m.get("kind") == "Deployment":
             m["spec"]["template"]["spec"]["terminationGracePeriodSeconds"] = GRACE_S
+            for ctr in m["spec"]["template"]["spec"]["containers"]:
+                _clamp_memory_request(ctr.get("resources", {}))
     doc = {"apiVersion": "v1", "kind": "List", "items": items}
     kubectl("apply", "-f", "-", stdin=json.dumps(doc))
+
+
+def _mi(v: str) -> float | None:
+    units = {"Ki": 1 / 1024, "Mi": 1.0, "Gi": 1024.0}
+    for u, f in units.items():
+        if v.endswith(u):
+            return float(v[: -len(u)]) * f
+    return None
+
+
+def _clamp_memory_request(res: dict[str, Any]) -> None:
+    """The API server rejects a memory request above the limit; the simulator does not check it. A fault that lowers
+    the limit below the request is applied with the request lowered too (as an operator would have to)."""
+    req, lim = res.get("requests", {}).get("memory"), res.get("limits", {}).get("memory")
+    if req and lim and (r := _mi(req)) is not None and (lv := _mi(lim)) is not None and r > lv:
+        res["requests"]["memory"] = lim
 
 
 def configmap_refs(obj: Any) -> set[str]:

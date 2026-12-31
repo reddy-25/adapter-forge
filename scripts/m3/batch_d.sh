@@ -18,7 +18,7 @@ echo "=== starting: $CMD"
 wait_ollama_idle
 eval "$CMD" > outputs/logs/vllm.log 2>&1 &
 VLLM=$!
-trap 'kill $VLLM $API 2>/dev/null; wait $VLLM 2>/dev/null' EXIT
+trap 'kill $VLLM $API 2>/dev/null; wait $VLLM 2>/dev/null; pkill -f "vllm serve Qwen/Qwen3-1.7B" 2>/dev/null; pkill -f "forge serve --port 8102" 2>/dev/null' EXIT
 for i in $(seq 1 120); do curl -sf $EP/models >/dev/null && break; sleep 5; done
 curl -s $EP/models | .venv/bin/python -c "import json,sys; print([m['id'] for m in json.load(sys.stdin)['data']])"
 

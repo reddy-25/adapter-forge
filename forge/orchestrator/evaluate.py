@@ -57,6 +57,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, float]:
         "wrong_fix_rate": sum(not r["recovered"] for r in acted) / n,
         "budget_exhausted_rate": sum(r["outcome"] == Outcome.BUDGET_EXHAUSTED for r in rows) / n,
         "error_rate": sum(r["outcome"] == Outcome.ERROR for r in rows) / n,
+        "setup_error_rate": sum(r["outcome"] == "setup_error" for r in rows) / n,
         "mean_seconds_to_recovery": statistics.mean([r["seconds"] for r in rec]) if rec else float("nan"),
         "mean_tool_calls": statistics.mean([r["tool_calls"] for r in rows]),
         "mean_tokens": statistics.mean([r["tokens"] for r in rows]),
@@ -93,11 +94,26 @@ def run_kind(
     from forge.tools.cluster import KubectlBackend
 
     rng = random.Random(seed)
-    rows = []
+    rows: list[dict[str, Any]] = []
     for sc in scs:
         healthy = healthy_cluster()
         inj = inject(healthy, sc.fault, sc.service, rng)
-        live.deploy_broken(healthy, inj.cluster)
+        try:
+            live.deploy_broken(healthy, inj.cluster)
+        except live.SandboxError as e:  # one scenario that cannot be set up must not lose the others
+            rows.append(
+                {
+                    "fault": sc.fault.value,
+                    "service": sc.service,
+                    "outcome": "setup_error",
+                    "error": str(e),
+                    "recovered": False,
+                    "actions": [],
+                    "root_cause": None,
+                    "fault_type": None,
+                }
+            )
+            continue
         live.wait_healthy(25)  # give the broken state time to show (back-offs, failed probes); it will not heal
         backend = KubectlBackend(live.CONTEXT)
         rows.append(_row(sc, SreOrchestrator(model, backend, live.wait_healthy, tracer, budget).run(sc.alert)))

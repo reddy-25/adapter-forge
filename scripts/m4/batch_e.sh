@@ -8,7 +8,7 @@ F=.venv/bin/forge
 wait_ollama_idle() { for i in $(seq 1 36); do curl -s localhost:11434/api/ps | grep -q '"name"' || return 0; sleep 10; done; }
 run() { echo "=== $(date -u +%H:%M:%S) $*"; "$@" || echo "!!! failed: $*"; }
 EP=http://127.0.0.1:8101/v1
-trap '.venv/bin/python -c "from forge.sandbox import live; live.delete()"; kill $VLLM 2>/dev/null' EXIT
+trap '.venv/bin/python -c "from forge.sandbox import live; live.delete()"; kill $VLLM 2>/dev/null; pkill -f "vllm serve Qwen/Qwen3-1.7B" 2>/dev/null; pkill -f "forge serve --port 8102" 2>/dev/null' EXIT
 
 run .venv/bin/python -c "from forge.sandbox import live; live.create(('busybox:1.36','busybox:1.36.1','busybox:1.37'))"
 PRED=$(ls outputs/evals/k8s-fix-test-m1-lora.jsonl 2>/dev/null)

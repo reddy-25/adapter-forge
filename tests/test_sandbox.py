@@ -93,3 +93,11 @@ def test_mcp_kubernetes_writes_go_through_policy():
     assert asyncio.run(call("scale_deployment", {"deployment": "cart", "replicas": 0})).startswith("forbidden")
     assert asyncio.run(call("set_image", {"deployment": "cart", "container": "cart", "image": "busybox:9"})) == "ok"
     assert not evaluate(backend.cluster).healthy
+
+
+def test_live_apply_clamps_memory_request_to_limit():
+    from forge.sandbox.live import _clamp_memory_request
+
+    res = {"requests": {"memory": "16Mi"}, "limits": {"memory": "8Mi"}}
+    _clamp_memory_request(res)
+    assert res["requests"]["memory"] == "8Mi"

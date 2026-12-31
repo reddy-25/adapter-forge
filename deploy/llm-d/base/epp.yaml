@@ -53,6 +53,26 @@ spec:
             - --pool-namespace=adapter-forge
             - --grpc-port=9002
             - --grpc-health-port=9003
+            # v1.0 needs a scheduler config: score endpoints by queue depth, KV-cache use and prefix-cache hits
+            - --config-text
+            - |
+              apiVersion: inference.networking.x-k8s.io/v1alpha1
+              kind: EndpointPickerConfig
+              plugins:
+              - type: queue-scorer
+              - type: kv-cache-utilization-scorer
+              - type: prefix-cache-scorer
+              - type: max-score-picker
+              schedulingProfiles:
+              - name: default
+                plugins:
+                - pluginRef: queue-scorer
+                  weight: 2
+                - pluginRef: kv-cache-utilization-scorer
+                  weight: 2
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+                - pluginRef: max-score-picker
           ports:
             - containerPort: 9002
             - containerPort: 9003
