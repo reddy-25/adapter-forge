@@ -320,3 +320,22 @@ request, so other projects that had waited ~3 h could run. E2 queues after that.
 - Orchestrator on kind, free-form: n=14, recovered 0.07, root cause top-1 0.14, low confidence 0.86, wrong fix 0.07, setup errors 0.00, mean time to recovery 17.0 s.
 - Orchestrator on kind, constrained decoding: n=14, recovered 0.00, root cause top-1 0.29, low confidence 0.71, wrong fix 0.21, setup errors 0.00, mean time to recovery nan s.
 - llm-d on kind: EPP started with the scheduler config.
+
+**Reading the E2 kind numbers:**
+- The sandbox itself transfers. Every injected fault breaks the same service on kind as in the simulator (13/14;
+  the 14th, an `oom_limit` on frontend, did not break on kind; not investigated yet), every reference fix heals the live
+  cluster (14/14), and the k8s-fix adapter's test answers replayed on kind give the same verdict as in the
+  simulator 14/14 times (11 fixed in both).
+- The end-to-end loop does not transfer yet (recovery 0.07 free-form, 0.00 constrained), and the cause is a sandbox
+  bug, not the adapters. Kubernetes Events outlive the objects they describe (about an hour), and the namespace
+  reset did not delete them. Every scenario's observation therefore carried warning events from earlier scenarios
+  (mostly `payment ... ErrImagePull`), and the rca adapter named `payment` / `image_pull` in 10 of 14 constrained
+  runs. The confidence gate refused to act in most of them: the quoted evidence came from pods that no longer
+  existed. The simulator has no event history, so only the live run could show this.
+- Fix: the reset deletes events, and the snapshot renders only events for objects that exist now. Batch E3
+  (`scripts/m4/batch_e3.sh`) re-runs the kind orchestrator eval with the fix, queued after another 45-minute lock
+  break, and appends its numbers here automatically.
+- The llm-d overlay now comes up on kind: EPP (v1.0, with the scheduler config) and two llm-d inference-simulator
+  pods are Ready, the InferencePool is accepted, and the simulator answers `/v1/models` and chat for the adapter
+  names. The request did not go through a Gateway (no gateway controller in the kind cluster), so EPP routing
+  itself is not exercised. That belongs to the CUDA run.

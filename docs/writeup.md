@@ -85,6 +85,13 @@ Two problems showed up only when the loop met kind: busybox ignores SIGTERM, so 
 `rollout undo` found no history yet; and deleting a ConfigMap doesn't restart pods. The offline simulator had
 modelled neither, which is why a live check exists at all.
 
+On kind, the sandbox transfers and the loop does not, yet. Faults break the same service live as in the simulator
+(13/14), reference fixes heal the live cluster (14/14), and the k8s-fix adapter's answers give the same verdict on
+kind as offline (14/14). The full loop recovered 1 of 14 incidents. The reason was again the sandbox: Kubernetes
+Events outlive the objects they describe, the namespace reset didn't clear them, and the rca adapter read the
+previous scenarios' warnings as evidence. The confidence gate refused to act on most of those runs. The re-run with
+events cleared is recorded in PROGRESS.md.
+
 ## What is not here
 
 - **Frontier baseline:** the code path exists and is not run (no API key).

@@ -51,6 +51,8 @@ def delete() -> None:
 
 def reset_namespace() -> None:
     kubectl("delete", "deployment,service,configmap", "--all", "-n", NAMESPACE, "--wait=true", check=False)
+    # Events outlive the objects they describe (~1 h); stale ones from the previous scenario would be read as evidence
+    kubectl("delete", "events", "--all", "-n", NAMESPACE, check=False)
     for _ in range(60):
         if not kubectl("get", "pods", "-n", NAMESPACE, "-o", "name", check=False).strip():
             return
@@ -166,8 +168,11 @@ def collect_snapshot(context: str = CONTEXT, namespace: str = NAMESPACE) -> Snap
         owner = (rs["metadata"].get("ownerReferences") or [{}])[0].get("name")
         if owner:
             history.setdefault(owner, []).append(rs["spec"]["template"]["spec"]["containers"][0]["image"])
+    current = {p["metadata"]["name"] for p in pods} | set(deployments) | set(services)
     events = []
     for ev in _get("events"):
+        if ev["involvedObject"].get("name") not in current:  # objects that no longer exist
+            continue
         if ev.get("type") == "Warning" or (ev.get("reason") == "Killing" and "OOM" in ev.get("message", "")):
             obj = ev["involvedObject"]
             events.append(f"{ev['type']}  {ev['reason']}  {obj['kind'].lower()}/{obj['name']}  {ev['message']}")

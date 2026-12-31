@@ -1,6 +1,7 @@
 """Appends the batch E2 (kind) results to docs/PROGRESS.md: simulator-vs-kind check and the orchestrator on kind."""
 
 import json
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -10,8 +11,10 @@ def load(p: str) -> dict | None:  # type: ignore[type-arg]
     return json.loads(f.read_text()) if f.exists() else None
 
 
-lines = [f"\n**kind (live) results, batch E2** (recorded automatically {datetime.now(UTC):%Y-%m-%d %H:%M} UTC):\n"]
-lc = load("outputs/evals/live-check.json")
+SRE_ONLY = "--sre-only" in sys.argv  # batch E3: orchestrator re-run after clearing stale events
+title = "batch E3, stale events cleared" if SRE_ONLY else "batch E2"
+lines = [f"\n**kind (live) results, {title}** (recorded automatically {datetime.now(UTC):%Y-%m-%d %H:%M} UTC):\n"]
+lc = None if SRE_ONLY else load("outputs/evals/live-check.json")
 if lc:
     r = lc["reference"]
     lines.append(
@@ -25,7 +28,11 @@ if lc:
             f"- k8s-fix adapter predictions replayed on kind: {a['n']} examples; fixed on kind {a['live_fixed']}, "
             f"in the simulator {a['sim_fixed']}; verdicts agree {a['agree']}/{a['n']}."
         )
-for name, label in (("sre-eval-kind", "free-form"), ("sre-eval-kind-structured", "constrained decoding")):
+suffix = "-e3" if SRE_ONLY else ""
+for name, label in (
+    (f"sre-eval-kind{suffix}", "free-form"),
+    (f"sre-eval-kind{suffix}-structured", "constrained decoding"),
+):
     d = load(f"outputs/evals/{name}.json")
     if d:
         s = d["summary"]
@@ -40,7 +47,7 @@ for name, label in (("sre-eval-kind", "free-form"), ("sre-eval-kind-structured",
 if lc:
     Path("evals/results/live-check.json").write_text(json.dumps(lc, indent=2))
 epp = Path("outputs/logs/epp.log")
-if epp.exists():
+if epp.exists() and not SRE_ONLY:
     ok = "failed to create scheduler" not in epp.read_text()
     lines.append(f"- llm-d on kind: EPP {'started with the scheduler config' if ok else 'still failed, see logs'}.")
 with Path("docs/PROGRESS.md").open("a") as f:
