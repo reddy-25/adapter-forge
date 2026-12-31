@@ -294,3 +294,21 @@ decoding (`--structured`) for both adapter calls.
   handles, so the gate escalates (correct: no blind change). 2 of 3 `missing_configmap` runs patch the deployment to
   point at a ConfigMap name that does not exist; verify catches it and the change is rolled back.
 - Every failed fix was rolled back (`rollout undo` on the touched deployment succeeded in all 2 + 2 cases).
+
+**kind (live) run, first attempt:** stopped by three differences between the simulator and a real API server, all
+fixed in `forge/sandbox/live.py` and now run as batch E2:
+1. busybox as PID 1 ignores SIGTERM, so every pod took the default 30 s to stop. With the Recreate strategy the new
+   ReplicaSet did not exist yet when the fix ran, and `rollout undo` reported "no rollout history". Live
+   deployments now get a 1 s termination grace.
+2. Deleting or editing a ConfigMap does not restart running pods, so the configmap faults stayed invisible on kind
+   until the next restart. Deployments that read a changed ConfigMap are now restarted after the fault is applied.
+3. The `oom_limit` fault set memory limits (8–12 Mi) below the 16 Mi request, which the API server rejects (the
+   simulator never checked). The request is now lowered with the limit, as an operator would have to. A scenario
+   that still cannot be set up is recorded as `setup_error` instead of ending the eval.
+
+The llm-d overlay deployed on kind: two simulator pods ran, but the v1.0 EPP crashed with "scheduler config must
+be set". It now gets an `EndpointPickerConfig` (queue, KV-cache and prefix-cache scorers, max-score picker); this is
+checked in batch E2.
+
+**Lock etiquette:** after batch E, the heavy lock was released for at least 45 minutes at the coordinator's
+request, so other projects that had waited ~3 h could run. E2 queues after that.

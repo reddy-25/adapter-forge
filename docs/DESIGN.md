@@ -4,8 +4,10 @@ One small open base model, several LoRA adapters each fine-tuned for a real engi
 adapter for a request, and multi-LoRA serving with vLLM, then llm-d on Kubernetes. Every adapter has an automatic,
 verifiable eval and is compared against the base model and a prompted frontier model.
 
-Status: milestone 0 (spike) done, see [spike.md](spike.md): base model chosen, LoRA and QLoRA train on MPS, vLLM-Metal
-serves the base + 2 PEFT adapters per request. Numbers in this repo appear only after they are measured, with the
+Status (2026-12-31): milestones 0–3 measured; milestone 4 measured in the simulator, kind re-run pending; milestone
+5 (CUDA) not started, no NVIDIA GPU. Results in the [README](../README.md) and [writeup.md](writeup.md); the dated
+log with every number and decision is [PROGRESS.md](PROGRESS.md). Frontier baselines are implemented and not run
+(no API key); gemma3:4b on Ollama is the reference instead. Numbers appear only after they are measured, with the
 hardware stated.
 
 ## 1. Goals and non-goals
