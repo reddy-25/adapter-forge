@@ -9,7 +9,7 @@ from typing import Any
 
 from forge.data.ledger.schema import LABEL_FIELDS, LedgerLabel
 
-_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
+_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*(?:```)?$", re.DOTALL)  # closing fence may be cut off at the token limit
 _AMOUNT_TOLERANCE = 0.005
 
 

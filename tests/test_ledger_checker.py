@@ -41,3 +41,8 @@ def test_non_object_or_non_strict_json_is_invalid(text):
 def test_length_mismatch_raises():
     with pytest.raises(ValueError):
         score([], [GOLD])
+
+
+def test_fence_cut_off_at_token_limit_still_parses():
+    assert parse_output('```json\n{"a": 1}\n') == {"a": 1}
+    assert parse_output('```json\n{"a": 1') is None
