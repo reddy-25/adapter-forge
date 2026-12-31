@@ -4,13 +4,22 @@ import pytest
 
 from forge.core.errors import ConfigError
 from forge.train.config import load_config
+from forge.train.sweep import load_sweep
 
-CONFIGS = sorted(Path(__file__).resolve().parents[1].glob("configs/**/*.yaml"))
+ROOT = Path(__file__).resolve().parents[1]
+CONFIGS = sorted(p for p in ROOT.glob("configs/**/*.yaml") if "sweeps" not in p.parts)
+SWEEPS = sorted(ROOT.glob("configs/sweeps/*.yaml"))
 
 
 @pytest.mark.parametrize("path", CONFIGS, ids=lambda p: p.name)
 def test_repo_configs_are_valid(path):
     load_config(path)
+
+
+@pytest.mark.parametrize("path", SWEEPS, ids=lambda p: p.name)
+def test_repo_sweeps_are_valid(path):
+    sweep = load_sweep(path)
+    load_config(ROOT / sweep.base_config)
 
 
 def _write(tmp_path, body):

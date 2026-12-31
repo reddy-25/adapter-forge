@@ -28,6 +28,7 @@ train = [
   "accelerate>=1.0",
   "datasets>=3.0",
   "mlflow>=3.0",
+  "optuna>=4.0",
 ]
 serve = [
   "fastapi>=0.110",

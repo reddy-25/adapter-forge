@@ -44,7 +44,7 @@ class OptimSpec(_Strict):
 
 
 class DataSpec(_Strict):
-    adapter: Literal["ledger"]
+    adapter: Literal["ledger", "promql", "jenkins-pipeline", "rca", "k8s-fix"]
     version: str
     root: Path = Path("data")
     limit_train: int | None = Field(default=None, gt=0)

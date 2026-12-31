@@ -1,14 +1,18 @@
 """Text generators the eval runner can score: a local HF model (optionally with a PEFT adapter) or any
-OpenAI-compatible server (vLLM, llama-server, a frontier API)."""
+OpenAI-compatible server (vLLM, Ollama, a frontier API)."""
 
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from forge.core.errors import UpstreamError
 from forge.train.device import Device
+
+Messages = list[dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -21,96 +25,133 @@ class Generation:
 class Generator(Protocol):
     name: str
 
-    def generate(self, prompts: list[list[dict[str, str]]]) -> Generation: ...
+    def generate(self, prompts: list[Messages]) -> Generation: ...
 
 
 class HfGenerator:
-    """Greedy, batched, left-padded generation."""
+    """Greedy, batched, left-padded generation. Prompts are sorted by length so batches pad little."""
 
     def __init__(
-        self,
+        self, model: Any, tokenizer: Any, device: Device, name: str, batch_size: int = 8, max_new_tokens: int = 128
+    ) -> None:
+        self.name = name
+        self._model = model.eval()
+        self._tok = tokenizer
+        self._tok.padding_side = "left"
+        self._device = device
+        self._batch = batch_size
+        self._max_new = max_new_tokens
+
+    @classmethod
+    def load(
+        cls,
         base_model: str,
         device: Device,
         adapter_dir: Path | None = None,
         batch_size: int = 8,
         max_new_tokens: int = 128,
-    ) -> None:
+        quant: str = "none",
+    ) -> HfGenerator:
         from forge.train.modeling import load_base_model, load_tokenizer
 
-        self.name = f"{base_model}+{adapter_dir.name}" if adapter_dir else base_model
-        self._device = device
-        self._tok = load_tokenizer(base_model)
-        self._tok.padding_side = "left"
-        model = load_base_model(base_model, device, "none")
+        model = load_base_model(base_model, device, "4bit" if quant == "4bit" else "none")
         if adapter_dir is not None:
             from peft import PeftModel
 
             model = PeftModel.from_pretrained(model, str(adapter_dir))
-        self._model = model.eval()
-        self._batch = batch_size
-        self._max_new = max_new_tokens
+        name = (
+            f"{base_model}+{adapter_dir.parent.name if adapter_dir.name == 'adapter' else adapter_dir.name}"
+            if adapter_dir
+            else base_model
+        )
+        if quant == "4bit":
+            name += "@4bit"
+        return cls(model, load_tokenizer(base_model), device, name, batch_size, max_new_tokens)
 
-    def generate(self, prompts: list[list[dict[str, str]]]) -> Generation:
+    def generate(self, prompts: list[Messages]) -> Generation:
         import torch
 
-        texts: list[str] = []
+        rendered = [self._render(p) for p in prompts]
+        order = sorted(range(len(rendered)), key=lambda i: len(rendered[i]))
+        texts: list[str] = [""] * len(rendered)
         new_tokens = 0
         started = time.perf_counter()
-        for i in range(0, len(prompts), self._batch):
-            chunk = [self._render(p) for p in prompts[i : i + self._batch]]
-            enc = self._tok(chunk, return_tensors="pt", padding=True).to(self._device)
+        for i in range(0, len(order), self._batch):
+            idx = order[i : i + self._batch]
+            enc = self._tok([rendered[j] for j in idx], return_tensors="pt", padding=True).to(self._device)
             with torch.inference_mode():
                 out = self._model.generate(
                     **enc, max_new_tokens=self._max_new, do_sample=False, pad_token_id=self._tok.pad_token_id
                 )
             gen = out[:, enc["input_ids"].shape[1] :]
             new_tokens += int((gen != self._tok.pad_token_id).sum())
-            texts.extend(self._tok.batch_decode(gen, skip_special_tokens=True))
+            for j, text in zip(idx, self._tok.batch_decode(gen, skip_special_tokens=True), strict=True):
+                texts[j] = text
         return Generation(texts, new_tokens, time.perf_counter() - started)
 
-    def _render(self, messages: list[dict[str, str]]) -> str:
-        kwargs: dict[str, Any] = {"tokenize": False, "add_generation_prompt": True}
-        # Qwen3 thinks by default; the task wants the JSON directly, and other templates ignore the flag.
-        kwargs["enable_thinking"] = False
-        rendered: str = self._tok.apply_chat_template(messages, **kwargs)
+    def _render(self, messages: Messages) -> str:
+        # Qwen3 thinks by default; the tasks want the answer directly, and other templates ignore the flag.
+        rendered: str = self._tok.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+        )
         return rendered
 
 
 class OpenAICompatGenerator:
-    """Sequential chat completions against an OpenAI-compatible endpoint."""
+    """Chat completions against an OpenAI-compatible endpoint, `concurrency` requests in flight."""
 
     def __init__(
         self,
         base_url: str,
         model: str,
-        timeout_s: float = 60.0,
+        timeout_s: float = 120.0,
         extra_body: dict[str, Any] | None = None,
         api_key: str = "none",
+        max_new_tokens: int = 128,
+        concurrency: int = 1,
+        retries: int = 2,
+        name: str | None = None,
     ) -> None:
         import httpx
 
-        self.name = model
+        self.name = name or model
         self._client = httpx.Client(
             base_url=base_url, timeout=timeout_s, headers={"Authorization": f"Bearer {api_key}"}
         )
         self._model = model
         self._extra = extra_body or {}
+        self._max_new = max_new_tokens
+        self._concurrency = max(1, concurrency)
+        self._retries = retries
 
-    def generate(self, prompts: list[list[dict[str, str]]]) -> Generation:
-        texts: list[str] = []
-        tokens = 0
+    def generate(self, prompts: list[Messages]) -> Generation:
         started = time.perf_counter()
-        for messages in prompts:
-            body = {
-                "model": self._model,
-                "messages": messages,
-                "temperature": 0,
-                "max_tokens": 128,
-                **self._extra,
-            }
-            resp = self._client.post("/chat/completions", json=body)
-            resp.raise_for_status()
-            data = resp.json()
-            texts.append(data["choices"][0]["message"]["content"] or "")
-            tokens += int(data.get("usage", {}).get("completion_tokens", 0))
-        return Generation(texts, tokens, time.perf_counter() - started)
+        with ThreadPoolExecutor(self._concurrency) as pool:
+            results = list(pool.map(self._one, prompts))
+        return Generation([t for t, _ in results], sum(n for _, n in results), time.perf_counter() - started)
+
+    def _one(self, messages: Messages) -> tuple[str, int]:
+        import httpx
+
+        body = {
+            "model": self._model,
+            "messages": messages,
+            "temperature": 0,
+            "max_tokens": self._max_new,
+            **self._extra,
+        }
+        last: Exception | None = None
+        for attempt in range(self._retries + 1):
+            try:
+                resp = self._client.post("/chat/completions", json=body)
+                if resp.status_code >= 500 or resp.status_code == 429:
+                    raise UpstreamError(f"{resp.status_code}: {resp.text[:200]}")
+                resp.raise_for_status()
+                data = resp.json()
+                return data["choices"][0]["message"].get("content") or "", int(
+                    (data.get("usage") or {}).get("completion_tokens", 0)
+                )
+            except (httpx.TransportError, UpstreamError) as e:
+                last = e
+                time.sleep(2**attempt)
+        raise UpstreamError(f"{self.name}: request failed after {self._retries + 1} attempts: {last}")

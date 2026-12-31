@@ -69,3 +69,46 @@ class MlflowTracker:
             raise TrackingError(f"registering {name} from run {run_id} failed: {e}") from e
         log.info("adapter_registered", name=name, version=version.version, alias=alias)
         return int(version.version)
+
+
+class AdapterRegistry(Protocol):
+    def version_for_alias(self, name: str, alias: str) -> tuple[int, str] | None: ...
+    def download(self, source: str, dst: Path) -> Path: ...
+    def version_tags(self, name: str, version: int) -> dict[str, str]: ...
+    def set_version_tags(self, name: str, version: int, tags: dict[str, str]) -> None: ...
+    def set_alias(self, name: str, alias: str, version: int) -> None: ...
+
+
+class MlflowAdapterRegistry:
+    """Registry operations used by promotion and serving: aliases, tags and adapter downloads."""
+
+    def __init__(self, tracking_uri: str) -> None:
+        import mlflow
+
+        self._mlflow = mlflow
+        self._client = mlflow.MlflowClient(tracking_uri=tracking_uri)
+        mlflow.set_tracking_uri(tracking_uri)
+
+    def version_for_alias(self, name: str, alias: str) -> tuple[int, str] | None:
+        try:
+            mv = self._client.get_model_version_by_alias(name, alias)
+        except Exception:  # mlflow raises RestException for a missing alias or model
+            return None
+        return int(mv.version), str(mv.source)
+
+    def download(self, source: str, dst: Path) -> Path:
+        dst.mkdir(parents=True, exist_ok=True)
+        try:
+            return Path(self._mlflow.artifacts.download_artifacts(artifact_uri=source, dst_path=str(dst)))
+        except Exception as e:
+            raise TrackingError(f"downloading {source} failed: {e}") from e
+
+    def version_tags(self, name: str, version: int) -> dict[str, str]:
+        return dict(self._client.get_model_version(name, str(version)).tags)
+
+    def set_version_tags(self, name: str, version: int, tags: dict[str, str]) -> None:
+        for k, v in tags.items():
+            self._client.set_model_version_tag(name, str(version), k, v)
+
+    def set_alias(self, name: str, alias: str, version: int) -> None:
+        self._client.set_registered_model_alias(name, alias, str(version))

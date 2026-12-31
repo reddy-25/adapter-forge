@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from forge.core.container import build_container
+from forge.tasks.ledger import LedgerTask
 from forge.train.config import load_config
 from forge.train.device import TorchCapabilities
 from forge.train.sft import SftTrainer
@@ -19,4 +20,4 @@ cfg = load_config(Path(sys.argv[1]))
 cfg = cfg.model_copy(update={"optim": cfg.optim.model_copy(update={"max_steps": int(sys.argv[2])})})
 c = build_container()
 tracker = MlflowTracker(c.settings.mlflow_tracking_uri, c.settings.mlflow_experiment)
-print(SftTrainer(cfg, c.settings, tracker, ForceBnb()).run().metrics)
+print(SftTrainer(cfg, c.settings, tracker, ForceBnb(), LedgerTask()).run().metrics)

@@ -1,0 +1,3 @@
+# No scraping: the seeded Prometheus only serves backfilled blocks.
+global: {}
+scrape_configs: []

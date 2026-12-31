@@ -31,6 +31,24 @@ class Settings(BaseSettings):
     # merged into every backend request, e.g. {"chat_template_kwargs": {"enable_thinking": false}} for Qwen3
     inference_extra_body: dict[str, Any] = Field(default_factory=dict)
 
+    # frontier baseline: any OpenAI-compatible chat API (OpenAI, or Anthropic's OpenAI-compatible endpoint)
+    frontier_base_url: str = "https://api.openai.com/v1"
+    frontier_model: str = "gpt-4.1"
+    frontier_api_key: SecretStr | None = None
+    # local reference baseline when no frontier key exists: Ollama's OpenAI-compatible API
+    ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    reference_model: str = "gemma3:4b"
+
+    # task checkers
+    prometheus_url: str = "http://127.0.0.1:8190"
+    jenkins_url: str | None = None  # optional: declarative linter of a running Jenkins
+    jenkins_user: str | None = None
+    jenkins_token: SecretStr | None = None
+
+    @property
+    def frontier_enabled(self) -> bool:
+        return self.frontier_api_key is not None and bool(self.frontier_api_key.get_secret_value())
+
     @property
     def wandb_enabled(self) -> bool:
         return self.wandb_api_key is not None and bool(self.wandb_api_key.get_secret_value())

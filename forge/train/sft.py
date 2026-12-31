@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from forge.core.config import Settings
+from forge.core.errors import DatasetError
 from forge.core.logging import get_logger
-from forge.data.ledger import dataset as ledger_dataset
-from forge.data.ledger.prompt import to_prompt_completion
-from forge.data.ledger.schema import LedgerSample
+from forge.tasks.base import Example, Task, to_prompt_completion
 from forge.train.config import TrainConfig
 from forge.train.device import Capabilities, QuantDecision, resolve_quant, select_device
 from forge.train.memory import PeakMemory
@@ -22,6 +22,12 @@ from forge.train.tracking import Tracker
 log = get_logger(__name__)
 
 ADAPTER_ARTIFACT_PATH = "adapter"
+
+
+class PostTrainEval(Protocol):
+    """Called with the trained model still in memory (sweeps score validation without reloading)."""
+
+    def __call__(self, model: Any, tokenizer: Any, device: str) -> dict[str, float]: ...
 
 
 @dataclass(frozen=True)
@@ -35,13 +41,18 @@ class TrainResult:
 
 
 class SftTrainer:
-    def __init__(self, config: TrainConfig, settings: Settings, tracker: Tracker, caps: Capabilities) -> None:
+    def __init__(
+        self, config: TrainConfig, settings: Settings, tracker: Tracker, caps: Capabilities, task: Task
+    ) -> None:
         self._cfg = config
         self._settings = settings
         self._tracker = tracker
         self._caps = caps
+        self._task = task
 
-    def run(self) -> TrainResult:
+    def run(
+        self, post_eval: PostTrainEval | None = None, save: bool = True, extra_tags: dict[str, str] | None = None
+    ) -> TrainResult:
         cfg = self._cfg
         device = select_device(cfg.device, self._caps)
         quant = resolve_quant(cfg.quant, device, self._caps, cfg.on_unsupported_quant)
@@ -51,7 +62,12 @@ class SftTrainer:
 
         train_ds, eval_ds, manifest = self._datasets()
         out_dir = cfg.output_dir / cfg.run_name
-        tags: dict[str, str] = {"adapter": cfg.data.adapter, "device": device, "quant": quant.effective}
+        tags: dict[str, str] = {
+            "adapter": cfg.data.adapter,
+            "device": device,
+            "quant": quant.effective,
+            **(extra_tags or {}),
+        }
         with self._tracker.run(cfg.run_name, tags=tags) as run_id:
             self._tracker.log_params(self._flat_params(device, quant))
             self._tracker.log_dict(manifest, "dataset/manifest.json")
@@ -70,14 +86,17 @@ class SftTrainer:
                 "steps": float(trainer.state.global_step),
             }
             metrics.update({k: float(v) for k, v in trainer.evaluate().items() if isinstance(v, int | float)})
+            if post_eval is not None:
+                metrics.update(post_eval(trainer.model, trainer.processing_class, device))
             self._tracker.log_metrics(metrics)
 
             adapter_dir = out_dir / ADAPTER_ARTIFACT_PATH
-            trainer.model.save_pretrained(adapter_dir)
-            trainer.processing_class.save_pretrained(adapter_dir)
-            self._tracker.log_artifacts(adapter_dir, ADAPTER_ARTIFACT_PATH)
             version = None
-            if cfg.register_as:
+            if save:
+                trainer.model.save_pretrained(adapter_dir)
+                trainer.processing_class.save_pretrained(adapter_dir)
+                self._tracker.log_artifacts(adapter_dir, ADAPTER_ARTIFACT_PATH)
+            if save and cfg.register_as:
                 version = self._tracker.register_adapter(run_id, ADAPTER_ARTIFACT_PATH, cfg.register_as, "candidate")
         log.info("train_done", run_id=run_id, **metrics)
         return TrainResult(run_id, adapter_dir, device, quant, metrics, version)
@@ -85,14 +104,17 @@ class SftTrainer:
     def _datasets(self) -> tuple[Any, Any, dict[str, Any]]:
         from datasets import Dataset
 
-        data = ledger_dataset.read(self._cfg.data.root, self._cfg.data.version)
-        train = data.splits["train"][: self._cfg.data.limit_train]
-        val = data.splits["val"][: self._cfg.data.limit_eval]
+        d = self._cfg.data
+        train = self._task.load(d.root, d.version, "train")[: d.limit_train]
+        val = self._task.load(d.root, d.version, "val")[: d.limit_eval]
+        manifest_path = d.root / d.adapter / d.version / "manifest.json"
+        if not manifest_path.exists():
+            raise DatasetError(f"no manifest at {manifest_path}")
 
-        def to_rows(samples: list[LedgerSample]) -> Any:
-            return Dataset.from_list([to_prompt_completion(s.sms, s.label) for s in samples])
+        def to_rows(examples: list[Example]) -> Any:
+            return Dataset.from_list([to_prompt_completion(e) for e in examples])
 
-        return to_rows(train), to_rows(val), data.manifest.model_dump(mode="json")
+        return to_rows(train), to_rows(val), json.loads(manifest_path.read_text("utf-8"))
 
     def _build_trainer(self, device: str, quant: QuantDecision, train_ds: Any, eval_ds: Any, out_dir: Path) -> Any:
         from peft import LoraConfig, prepare_model_for_kbit_training

@@ -41,6 +41,24 @@ services:
     mem_limit: 768m
     restart: unless-stopped
 
+  # Seeded Prometheus for the promql checker: serves backfilled synthetic blocks (`forge seed promql`), no scraping.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["promql"]
+    user: "0"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=100y
+      - --query.lookback-delta=5m
+    ports:
+      - "127.0.0.1:8190:9090"
+    volumes:
+      - ./data/promql/seed/tsdb:/prometheus
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    mem_limit: 512m
+    restart: unless-stopped
+
 volumes:
   pgdata:
   mlartifacts:
