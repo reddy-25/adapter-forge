@@ -51,3 +51,11 @@ def test_empty_prediction_invalid(text):
 
 def test_string_result_does_not_crash_scoring():
     assert normalize({"resultType": "string", "result": [0, "abc"]})
+
+
+def test_extract_query_strips_fences_and_backticks():
+    from forge.tasks.promql import extract_query
+
+    assert extract_query("```promql\nsum(up)\n```") == "sum(up)"
+    assert extract_query("`sum(up)`") == "sum(up)"
+    assert extract_query("sum(up)\nexplanation") == "sum(up)"

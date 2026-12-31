@@ -9,8 +9,8 @@ from forge.data.ledger.schema import Category, LedgerLabel
 
 SYSTEM_PROMPT = (
     "Extract the transaction from the bank or UPI SMS. Reply with only a JSON object with these keys: "
-    '"amount" (number), "direction" ("debit" when money is spent or leaves the account, including purchases on a credit '
-    'card; "credit" when money comes in), "merchant" (counterparty exactly as written in the SMS, '
+    '"amount" (number), "direction" ("debit" when money is spent or leaves the account, including purchases on a '
+    'credit card; "credit" when money comes in), "merchant" (counterparty exactly as written in the SMS, '
     'or null), "category" (one of: ' + ", ".join(c.value for c in Category) + '), "balance" (account balance '
     'as a number, or null; a credit card limit is not a balance), "date" (YYYY-MM-DD).'
 )

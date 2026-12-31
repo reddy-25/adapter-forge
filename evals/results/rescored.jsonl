@@ -1,0 +1,2 @@
+{"file": "outputs/evals/promql-test-ref-gemma3-4b.jsonl", "n": 100, "valid_query_rate": 0.77, "execution_match_rate": 0.17, "exact_string_rate": 0.0}
+{"file": "outputs/evals/promql-test-base.jsonl", "n": 100, "valid_query_rate": 0.47, "execution_match_rate": 0.08, "exact_string_rate": 0.0}

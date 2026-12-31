@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from forge.data import store
 from forge.evals.promql_checker import PromClient, score_one
 from forge.tasks.base import Example, TaskScore, check_lengths
+
+_FENCE = re.compile(r"```(?:promql)?\s*(.*?)```", re.S)
+
+
+def extract_query(text: str) -> str:
+    """The query from a model reply: inside a code fence if there is one, otherwise the first non-empty line, without
+    surrounding backticks. Applied to every generator the same way; a backticked query is otherwise a PromQL string
+    literal and never matches."""
+    m = _FENCE.search(text)
+    body = m.group(1) if m else text
+    line = next((ln.strip() for ln in body.splitlines() if ln.strip()), "")
+    return line.strip("`").strip()
 
 
 class PromqlTask:
@@ -22,9 +35,9 @@ class PromqlTask:
 
     def score(self, predictions: list[str], examples: list[Example]) -> TaskScore:
         check_lengths(predictions, examples)
+        queries = [extract_query(p) for p in predictions]
         results = [
-            score_one(self._client, p, e.target, float(e.meta["time"]))
-            for p, e in zip(predictions, examples, strict=True)
+            score_one(self._client, q, e.target, float(e.meta["time"])) for q, e in zip(queries, examples, strict=True)
         ]
         n = len(results)
         rows = [{"valid": r.valid, "match": r.match, "error": r.error} for r in results]
@@ -33,7 +46,7 @@ class PromqlTask:
             metrics={
                 "valid_query_rate": sum(r.valid for r in results) / n,
                 "execution_match_rate": sum(r.match for r in results) / n,
-                "exact_string_rate": sum(p.strip() == e.target for p, e in zip(predictions, examples, strict=True)) / n,
+                "exact_string_rate": sum(q == e.target for q, e in zip(queries, examples, strict=True)) / n,
             },
             rows=rows,
         )
