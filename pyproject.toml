@@ -63,7 +63,7 @@ packages = ["forge"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["torch.*", "transformers.*", "peft.*", "trl.*", "datasets.*", "mlflow.*", "bitsandbytes.*", "accelerate.*"]
+module = ["torch.*", "transformers.*", "peft.*", "trl.*", "datasets.*", "mlflow.*", "bitsandbytes.*", "accelerate.*", "optuna.*", "mcp.*", "sklearn.*", "kubernetes.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 
