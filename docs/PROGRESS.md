@@ -262,3 +262,35 @@ expected one for 96.1% of requests. The router adds 15.5 ms at p50 (one Ollama e
 regression); end-to-end p50 was 2.0 s at 64 output tokens. The API run had thinking off. A first simulator run of
 the SRE loop did not (no `.env`, the setting defaulted to empty), so every adapter answer began with a think block
 and the loop stopped on low confidence. Thinking off is now the code default, and that run was discarded.
+
+### Milestone 4: SRE orchestrator (diagnose → fix → verify)
+
+**Built:** `SreOrchestrator` reads the cluster through the backend (simulator or kind via kubectl), asks the rca
+adapter for a diagnosis, gates on confidence (root cause must be a sandbox service, fault must be a config fault
+the fixer can repair, every evidence line must appear verbatim in what was read), asks the k8s-fix adapter for
+commands (at most 4, each through the policy layer), applies them, verifies health, and rolls back
+(`rollout undo`) the deployments it touched if the cluster is not healthy afterwards. Budgets on wall time, tokens,
+tool calls and commands; an OpenTelemetry span per step, model call and tool call. Optional JSON-schema constrained
+decoding (`--structured`) for both adapter calls.
+
+**Simulator** (20 scenarios: 7 config faults × up to 3 services, served adapters on vLLM-Metal, thinking off):
+
+| | free-form JSON | constrained decoding |
+|---|---|---|
+| recovered | 0.60 | **0.75** |
+| root cause top-1 | 0.75 | 1.00 |
+| fault type right | 0.65 | 0.80 |
+| stopped by the confidence gate (no change made) | 0.30 | 0.15 |
+| wrong fix (applied, still unhealthy, rolled back) | 0.10 | 0.10 |
+| mean time to recovery | 7.9 s | 8.1 s |
+| mean tokens per run | 1,627 | 1,699 |
+
+- Free-form: in 6 of 20 runs the rca adapter looped on a repeated snapshot line (`cart   <none>` from the endpoints
+  table) until the 320-token budget ran out. The JSON did not parse and the gate refused to act, which is the
+  intended behaviour for an untrusted diagnosis. A repetition penalty (1.1) did not stop the loop.
+- Constrained decoding (`maxItems` on the evidence and suspects lists) keeps the answer complete and fixes all of
+  those. The diagnosis at the top of the looping answers had already been right.
+- What still fails: all 3 `bad_selector` runs are diagnosed as `bad_deploy`, which is not a fault the fixer
+  handles, so the gate escalates (correct: no blind change). 2 of 3 `missing_configmap` runs patch the deployment to
+  point at a ConfigMap name that does not exist; verify catches it and the change is rolled back.
+- Every failed fix was rolled back (`rollout undo` on the touched deployment succeeded in all 2 + 2 cases).
