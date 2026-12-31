@@ -402,3 +402,10 @@ Reading (n=20, one example = 0.05):
 - **llama-3.3-70b not run.** It is on Cloudflare only, and the gpt-oss fallback (72 requests, long prompts, hidden
   reasoning) used up the day's shared Cloudflare free allowance: its first requests got "you have used up your daily
   free allocation". Re-run with `scripts/gateway/batch_ref.sh llama-3.3-70b 20` after the reset.
+- **Adapters through the gateway: wired, not verified live.** The six `forge-*` gateway entries are in place and
+  listed by the gateway's `/v1/models`, and a unit test checks that the serving backend sends `forge-<adapter>` /
+  `forge-base` with the bearer key. `scripts/gateway/batch_serve.sh` (vLLM-Metal with every champion, the same 50
+  examples direct vs. through the gateway, then the serving API and the orchestrator on their gateway defaults) ran
+  twice under the lock and vLLM did not start either time: Metal reported 2.2–2.5 GB available with the machine
+  swapping (other projects' containers and jobs), so the KV cache got 0 blocks. Re-run it when the machine is
+  quieter: `scripts/with_lock.sh scripts/gateway/batch_serve.sh > outputs/logs/gateway-serve.log 2>&1`.
