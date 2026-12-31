@@ -15,8 +15,8 @@ CMD="${CMD/vllm serve/.venv-vllm/bin/vllm serve}"
 wait_ollama_idle
 eval "$CMD" > outputs/logs/vllm-e3.log 2>&1 &
 for i in $(seq 1 120); do curl -sf $EP/models >/dev/null && break; sleep 5; done
-run $F sre-eval --backend kind --per-fault 2 --endpoint $EP --out outputs/evals/sre-eval-kind-e3.json
-run $F sre-eval --backend kind --per-fault 2 --structured --endpoint $EP --out outputs/evals/sre-eval-kind-e3-structured.json
+run $F sre-eval --backend kind --per-fault 2 --endpoint $EP --model-prefix '' --out outputs/evals/sre-eval-kind-e3.json
+run $F sre-eval --backend kind --per-fault 2 --structured --endpoint $EP --model-prefix '' --out outputs/evals/sre-eval-kind-e3-structured.json
 pkill -f "vllm serve Qwen/Qwen3-1.7B"
 echo "=== $(date -u +%H:%M:%S) batch E3 done"
 

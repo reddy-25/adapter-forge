@@ -34,10 +34,19 @@ def create_app(container: Container | None = None, router: Router | None = None)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with httpx.AsyncClient(base_url=s.inference_base_url, timeout=s.inference_timeout_s) as client:
+        async with httpx.AsyncClient(
+            base_url=s.inference_base_url,
+            timeout=s.inference_timeout_s,
+            headers={"Authorization": f"Bearer {s.inference_key}"},
+        ) as client:
             adapters = StaticAdapterRepository(s.serve_adapters)
             backend = InferenceBackend(
-                client, s.inference_backend, s.inference_base_model, adapters, s.inference_extra_body
+                client,
+                s.inference_backend,
+                s.inference_base_model,
+                adapters,
+                s.inference_extra_body,
+                s.inference_model_prefix,
             )
             app.state.adapters = adapters
             app.state.completion_service = CompletionService(

@@ -1,0 +1,70 @@
+{
+  "gpt-oss-120b": {
+    "ledger": {
+      "n": 20,
+      "metric": "exact",
+      "scores": {
+        "base": 0.25,
+        "gemma3:4b": 0.05,
+        "lora": 1.0,
+        "gpt-oss-120b": 0.75
+      },
+      "served_by": {
+        "groq/openai/gpt-oss-120b": 20
+      }
+    },
+    "promql": {
+      "n": 20,
+      "metric": "match",
+      "scores": {
+        "base": 0.05,
+        "gemma3:4b": 0.15,
+        "lora": 0.55,
+        "gpt-oss-120b": 0.85
+      },
+      "served_by": {
+        "groq/openai/gpt-oss-120b": 8,
+        "openai/@cf/openai/gpt-oss-120b": 12
+      }
+    },
+    "jenkins-pipeline": {
+      "n": 20,
+      "metric": "passed",
+      "scores": {
+        "base": 0.0,
+        "gemma3:4b": 0.0,
+        "lora": 0.8,
+        "gpt-oss-120b": 0.75
+      },
+      "served_by": {
+        "openai/@cf/openai/gpt-oss-120b": 20
+      }
+    },
+    "rca": {
+      "n": 20,
+      "metric": "correct",
+      "scores": {
+        "base": 0.05,
+        "gemma3:4b": 0.3,
+        "lora": 0.7,
+        "gpt-oss-120b": 0.6
+      },
+      "served_by": {
+        "openai/@cf/openai/gpt-oss-120b": 20
+      }
+    },
+    "k8s-fix": {
+      "n": 20,
+      "metric": "fixed",
+      "scores": {
+        "base": 0.0,
+        "gemma3:4b": 0.2,
+        "lora": 0.85,
+        "gpt-oss-120b": 0.8
+      },
+      "served_by": {
+        "openai/@cf/openai/gpt-oss-120b": 20
+      }
+    }
+  }
+}

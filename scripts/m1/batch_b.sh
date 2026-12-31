@@ -11,7 +11,7 @@ run .venv/bin/python scripts/m1/make_configs.py
 # ledger prompt v2 (credit-card purchases are debits, from the error analysis): re-score base and reference
 run $F eval ledger --model $BASE --version v1 --limit 100 --label base-promptv2
 run $F eval ledger --model $BASE --adapter outputs/ledger-spike-lora-qwen3/adapter --version v1 --limit 100 --label spike-lora-promptv2
-run $F eval ledger --reference --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b-promptv2
+run $F eval ledger --reference --model local-gemma3-4b --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b-promptv2
 curl -s localhost:11434/api/generate -d '{"model":"gemma3:4b","keep_alive":0}' >/dev/null
 run $F train --config configs/ledger/ledger-m1-lora.yaml
 run $F train --config configs/ledger/ledger-m1-qlora.yaml
@@ -20,7 +20,7 @@ run $F eval ledger --model $BASE --adapter outputs/ledger-m1-qlora/adapter --ver
 run $F eval ledger --model $BASE --adapter outputs/ledger-m1-qlora/adapter --quant 4bit --version v1 --limit 100 --label m1-qlora-4bitbase
 run $F promote ledger --task ledger --version v1 --split val --limit 100
 
-run $F eval promql --reference --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
+run $F eval promql --reference --model local-gemma3-4b --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
 curl -s localhost:11434/api/generate -d '{"model":"gemma3:4b","keep_alive":0}' >/dev/null
 run $F train --config configs/promql/promql-m1-lora.yaml
 run $F eval promql --model $BASE --adapter outputs/promql-m1-lora/adapter --version v1 --limit 100 --label m1-lora

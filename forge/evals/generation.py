@@ -1,11 +1,11 @@
 """Text generators the eval runner can score: a local HF model (optionally with a PEFT adapter) or any
-OpenAI-compatible server (vLLM, Ollama, a frontier API)."""
+OpenAI-compatible server (the LiteLLM gateway, or vLLM directly)."""
 
 from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -20,6 +20,8 @@ class Generation:
     texts: list[str]
     new_tokens: int
     seconds: float
+    # per prompt, the deployment that answered (LiteLLM's x-litellm-model-name; empty for direct servers)
+    served_by: list[str] = field(default_factory=list)
 
 
 class Generator(Protocol):
@@ -128,9 +130,14 @@ class OpenAICompatGenerator:
         started = time.perf_counter()
         with ThreadPoolExecutor(self._concurrency) as pool:
             results = list(pool.map(self._one, prompts))
-        return Generation([t for t, _ in results], sum(n for _, n in results), time.perf_counter() - started)
+        return Generation(
+            [t for t, _, _ in results],
+            sum(n for _, n, _ in results),
+            time.perf_counter() - started,
+            [s for _, _, s in results],
+        )
 
-    def _one(self, messages: Messages) -> tuple[str, int]:
+    def _one(self, messages: Messages) -> tuple[str, int, str]:
         import httpx
 
         body = {
@@ -148,10 +155,13 @@ class OpenAICompatGenerator:
                     raise UpstreamError(f"{resp.status_code}: {resp.text[:200]}")
                 resp.raise_for_status()
                 data = resp.json()
-                return data["choices"][0]["message"].get("content") or "", int(
-                    (data.get("usage") or {}).get("completion_tokens", 0)
+                return (
+                    data["choices"][0]["message"].get("content") or "",
+                    int((data.get("usage") or {}).get("completion_tokens", 0)),
+                    resp.headers.get("x-litellm-model-name", ""),
                 )
             except (httpx.TransportError, UpstreamError) as e:
                 last = e
-                time.sleep(2**attempt)
+                # free tiers answer 429 on per-minute token caps; back off long enough for the window to pass
+                time.sleep(min(60, 5 * 2**attempt))
         raise UpstreamError(f"{self.name}: request failed after {self._retries + 1} attempts: {last}")

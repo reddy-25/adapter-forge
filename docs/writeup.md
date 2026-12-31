@@ -11,9 +11,9 @@ from a command in this repo; raw results are in `evals/results/` and the dated l
 - **Base:** Qwen3-1.7B, thinking off, bf16 on PyTorch MPS. Greedy decoding everywhere.
 - **Adapters:** LoRA r=32, α=64, all linear layers, lr 2.3e-4 with linear decay and 10% warmup (from an 8-trial
   Optuna sweep on one adapter), one epoch over 120–400 examples, 15–50 optimizer steps, 6–13 minutes each.
-- **Reference:** gemma3:4b (Q4_K_M) on Ollama with the same prompts. No frontier API key was available. The eval
-  runner has a frontier path (`--frontier`, any OpenAI-compatible API), but it was not run, so the table has no
-  frontier column. A 4B model on the same laptop is the strongest local reference that answers directly.
+- **References:** gemma3:4b (Q4_K_M) on Ollama, and gpt-oss-120b on free hosted tiers (Groq, falling back to
+  Cloudflare Workers AI) through a LiteLLM gateway, with the same prompts and checkers. The free limits allowed the
+  first 20 test examples per task for gpt-oss-120b; the 1.7B-vs-120B comparison below uses those 20 for every model.
 - **Tests:** every test split holds out whole templates, phrasings or (fault, service) scenarios that never appear
   in training. Each checker is automatic: execution on a real Prometheus, a structural Jenkinsfile linter, cluster
   health after applying the commands, verbatim evidence lines.
@@ -30,6 +30,21 @@ from a command in this repo; raw results are in `evals/results/` and the dated l
 | jenkins-pipeline, n=50 | lint + all constructs | 0.00 | 0.02 | **0.84** |
 | rca, n=100 | service + fault + verbatim evidence | 0.07 | 0.25 | **0.73** |
 | k8s-fix, n=100 | cluster healthy after the commands | 0.00 | 0.23 | **0.86** |
+
+**1.7B adapter vs. 120B general model** (first 20 test examples per task, every model on the same 20; gpt-oss-120b
+via Groq / Cloudflare Workers AI, `reasoning_effort: low`):
+
+| adapter | base 1.7B | gemma3:4b | gpt-oss-120b | LoRA 1.7B |
+|---|---|---|---|---|
+| ledger | 0.25 | 0.05 | 0.75 | **1.00** |
+| promql | 0.05 | 0.15 | **0.85** | 0.55 |
+| jenkins-pipeline | 0.00 | 0.00 | 0.75 | 0.80 |
+| rca | 0.05 | 0.30 | 0.60 | 0.70 |
+| k8s-fix | 0.00 | 0.20 | 0.80 | 0.85 |
+
+At n=20 jenkins-pipeline, rca and k8s-fix are ties. The adapter wins on ledger, where gpt-oss misses the generator's
+merchant conventions, and loses on promql, where held-out query templates break the 1.7B adapter but not the 120B
+model. The adapters' edge on the convention-heavy tasks is partly learned conventions, not general skill.
 
 Ledger numbers use prompt v2 (see below). Router: 98.7% accuracy over 6 classes, 0.9% wrong-adapter rate.
 
@@ -94,7 +109,8 @@ events cleared is recorded in PROGRESS.md.
 
 ## What is not here
 
-- **Frontier baseline:** the code path exists and is not run (no API key).
+- **Large-model baseline:** gpt-oss-120b on 20 examples per task only (free-tier limits); llama-3.3-70b not run
+  (Cloudflare's daily free allowance ran out). No closed frontier model.
 - **CUDA (milestone 5):** no NVIDIA GPU. The llm-d CUDA overlay, the QLoRA comparison and GRPO for k8s-fix are
   ready for a CUDA box. The Mac serving numbers say nothing about GPU throughput.
 - **Real Jenkins:** the checker is an offline linter. The real declarative linter is wired and not run.

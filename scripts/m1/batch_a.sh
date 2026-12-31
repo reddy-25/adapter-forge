@@ -7,9 +7,9 @@ F=.venv/bin/forge
 BASE=Qwen/Qwen3-1.7B
 run() { echo "=== $(date -u +%H:%M:%S) $*"; "$@" || echo "!!! failed: $*"; }
 
-run $F eval ledger --reference --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
-run $F eval promql --reference --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
-run $F eval jenkins-pipeline --reference --version v1 --limit 50 --concurrency 2 --label ref-gemma3-4b
+run $F eval ledger --reference --model local-gemma3-4b --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
+run $F eval promql --reference --model local-gemma3-4b --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
+run $F eval jenkins-pipeline --reference --model local-gemma3-4b --version v1 --limit 50 --concurrency 2 --label ref-gemma3-4b
 curl -s localhost:11434/api/generate -d '{"model":"gemma3:4b","keep_alive":0}' >/dev/null
 
 run $F eval ledger --model $BASE --version v1 --limit 100 --label base

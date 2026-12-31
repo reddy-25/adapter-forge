@@ -30,9 +30,9 @@ run .venv/bin/python scripts/m3/bench_serving.py $EP 8
 run .venv/bin/python scripts/m3/bench_serving.py $EP 32
 
 ROUTER_DIR=outputs/router SERVE_ADAPTERS='["ledger","promql","jenkins-pipeline","rca","k8s-fix"]' \
-  INFERENCE_EXTRA_BODY="$EXTRA" $F serve --port 8102 > outputs/logs/api.log 2>&1 &
+  INFERENCE_BASE_URL=$EP INFERENCE_MODEL_PREFIX= INFERENCE_EXTRA_BODY="$EXTRA" $F serve --port 8102 > outputs/logs/api.log 2>&1 &
 API=$!
 sleep 8
 run .venv/bin/python scripts/m3/router_e2e.py
-run $F sre-eval --backend sim --per-fault 3 --endpoint $EP --out outputs/evals/sre-eval-sim.json
+run $F sre-eval --backend sim --per-fault 3 --endpoint $EP --model-prefix '' --out outputs/evals/sre-eval-sim.json
 echo "=== $(date -u +%H:%M:%S) batch D done"

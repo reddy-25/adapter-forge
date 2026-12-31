@@ -22,8 +22,23 @@ class Settings(BaseSettings):
     otel_service_name: str = "adapter-forge"
     otel_exporter_otlp_endpoint: str | None = None
 
-    # serving: OpenAI-compatible backend (vLLM or llama-server) that holds the base model and adapters
-    inference_base_url: str = "http://127.0.0.1:8101/v1"
+    # LLM gateway: the shared LiteLLM proxy (OpenAI-compatible) in front of hosted and local models. Every model call
+    # (eval reference, served adapters, orchestrator) goes through an OpenAI-compatible client set by URL + key + model,
+    # so a vLLM server works the same way by pointing the URL at it. Training stays local and never calls a model API.
+    llm_base_url: str = "http://localhost:8090/v1"
+    llm_api_key: SecretStr | None = None
+    # reference model for `forge eval --reference`: a gateway model name (gpt-oss-120b, llama-3.3-70b, local-gemma3-4b)
+    reference_model: str = "gpt-oss-120b"
+    # merged into reference requests; gpt-oss reasons before answering, other models drop the field (drop_params)
+    reference_extra_body: dict[str, Any] = Field(default_factory=lambda: {"reasoning_effort": "low"})
+    # added to the task's answer budget so a reasoning model's hidden tokens do not truncate the answer
+    reference_reasoning_tokens: int = Field(default=1024, ge=0)
+
+    # serving + orchestrator: base model and adapters behind an OpenAI-compatible URL. Default: the gateway, where
+    # vLLM's models are registered as `forge-base`, `forge-<adapter>`; vLLM direct: URL :8101/v1 and an empty prefix.
+    inference_base_url: str = "http://localhost:8090/v1"
+    inference_api_key: SecretStr | None = None  # unset: the gateway key (llm_api_key)
+    inference_model_prefix: str = "forge-"
     inference_base_model: str = "base"
     inference_backend: Literal["vllm", "llama-cpp"] = "vllm"
     inference_timeout_s: float = Field(default=60.0, gt=0)
@@ -33,14 +48,6 @@ class Settings(BaseSettings):
     inference_extra_body: dict[str, Any] = Field(
         default_factory=lambda: {"chat_template_kwargs": {"enable_thinking": False}}
     )
-
-    # frontier baseline: any OpenAI-compatible chat API (OpenAI, or Anthropic's OpenAI-compatible endpoint)
-    frontier_base_url: str = "https://api.openai.com/v1"
-    frontier_model: str = "gpt-4.1"
-    frontier_api_key: SecretStr | None = None
-    # local reference baseline when no frontier key exists: Ollama's OpenAI-compatible API
-    ollama_base_url: str = "http://127.0.0.1:11434/v1"
-    reference_model: str = "gemma3:4b"
 
     # router: directory written by `forge router train`; unset or missing → every unnamed request goes to the base
     router_dir: str | None = None
@@ -53,8 +60,12 @@ class Settings(BaseSettings):
     jenkins_token: SecretStr | None = None
 
     @property
-    def frontier_enabled(self) -> bool:
-        return self.frontier_api_key is not None and bool(self.frontier_api_key.get_secret_value())
+    def llm_key(self) -> str:
+        return (self.llm_api_key.get_secret_value() if self.llm_api_key else "") or "none"
+
+    @property
+    def inference_key(self) -> str:
+        return (self.inference_api_key.get_secret_value() if self.inference_api_key else "") or self.llm_key
 
     @property
     def wandb_enabled(self) -> bool:

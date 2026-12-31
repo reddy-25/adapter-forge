@@ -11,8 +11,8 @@ run $F train --config configs/jenkins-pipeline/jenkins-pipeline-m1-lora.yaml
 run $F eval jenkins-pipeline --model $BASE --adapter outputs/jenkins-pipeline-m1-lora/adapter --version v1 --limit 50 --label m1-lora
 run $F promote jenkins-pipeline --task jenkins-pipeline --version v1 --split val --limit 30
 
-run $F eval rca --reference --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
-run $F eval k8s-fix --reference --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
+run $F eval rca --reference --model local-gemma3-4b --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
+run $F eval k8s-fix --reference --model local-gemma3-4b --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
 run $F router-train --version v1
 run $F tools-eval --split test --limit 60
 curl -s localhost:11434/api/generate -d '{"model":"gemma3:4b","keep_alive":0}' >/dev/null

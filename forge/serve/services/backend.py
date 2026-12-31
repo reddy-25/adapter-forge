@@ -20,12 +20,14 @@ class InferenceBackend:
         base_model: str,
         adapters: AdapterRepository,
         extra_body: dict[str, Any] | None = None,
+        model_prefix: str = "",
     ) -> None:
         self._client = client
         self._backend = backend
         self._base_model = base_model
         self._adapters = adapters
         self._extra = extra_body or {}
+        self._prefix = model_prefix  # the gateway names vLLM's models forge-base, forge-<adapter>
 
     async def chat(self, messages: list[ChatMessage], adapter: str, max_tokens: int) -> tuple[str, Usage]:
         body: dict[str, Any] = {
@@ -50,7 +52,7 @@ class InferenceBackend:
     def _select(self, adapter: str) -> dict[str, Any]:
         if self._backend == "vllm":
             # vLLM exposes each LoRA as its own model name
-            return {"model": self._base_model if adapter == NONE_ADAPTER else adapter}
+            return {"model": self._prefix + (self._base_model if adapter == NONE_ADAPTER else adapter)}
         # llama-server loads all adapters at start and takes per-request scales by index; unlisted ones get 0
         scales = [{"id": i, "scale": 1.0 if name == adapter else 0.0} for i, name in enumerate(self._adapters.list())]
         return {"model": self._base_model, "lora": scales}

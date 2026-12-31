@@ -6,9 +6,11 @@ verifiable eval and is compared against the base model and a prompted frontier m
 
 Status (2026-12-31): milestones 0–3 measured; milestone 4 measured in the simulator, kind re-run pending; milestone
 5 (CUDA) not started, no NVIDIA GPU. Results in the [README](../README.md) and [writeup.md](writeup.md); the dated
-log with every number and decision is [PROGRESS.md](PROGRESS.md). Frontier baselines are implemented and not run
-(no API key); gemma3:4b on Ollama is the reference instead. Numbers appear only after they are measured, with the
-hardware stated.
+log with every number and decision is [PROGRESS.md](PROGRESS.md). Training runs locally (PyTorch + PEFT + TRL,
+Optuna); everything that calls a model (eval references, the serving API, the orchestrator) goes through an
+OpenAI-compatible client set by URL + key + model name, by default the shared LiteLLM gateway. The general-model
+references are gemma3:4b (local) and gpt-oss-120b on free hosted tiers through that gateway (n=20 per task), on a
+small fixed subset that fits the free limits. Numbers appear only after they are measured, with the hardware stated.
 
 ## 1. Goals and non-goals
 
@@ -30,7 +32,8 @@ Non-goals (for now)
  (kind)     └───────────────┬─────────────────────────┬──────────┘
                             ▼                         ▼
                  train (PyTorch, PEFT, TRL)      eval runner
-                 Optuna sweeps, LoRA / QLoRA     base vs. adapter vs. frontier
+                 Optuna sweeps, LoRA / QLoRA     base vs. adapter vs. general models
+                 (local, no model API)           (references via the LLM gateway)
                             │                         │
                             └────────▶ MLflow ◀───────┘
                                 runs, datasets, metrics,
@@ -102,7 +105,7 @@ other adapters, tuning only learning rate and rank; (3) full runs for the winner
 
 - Server in docker compose (Postgres backend, local or MinIO artifact store).
 - Per training run: config, dataset version and hash, device, loss curves, system metrics, the adapter as an artifact.
-- Per eval run: scores for base, adapter and frontier on the same test set; per-example results table as an artifact.
+- Per eval run: scores for base, adapter and general models on the same test set; per-example results table as an artifact.
 - Registry: one registered model per adapter, aliases `candidate` and `champion`. Serving loads each adapter's
   `champion`; promotion and rollback move the alias.
 - Router training runs: accuracy, per-class precision/recall, confusion matrix, chosen threshold.
@@ -126,6 +129,12 @@ other adapters, tuning only learning rate and rank; (3) full runs for the winner
 - llm-d on Kubernetes: inference gateway with adapter-aware and cache-aware routing in front of vLLM pods. Developed
   in kind (with its GPU-free simulator if it fits); real throughput numbers only from an NVIDIA run.
 - A thin API in front: router → gateway, with OpenTelemetry traces (router decision, adapter, latency, tokens).
+- Model calls: one OpenAI-compatible client shape everywhere (eval runner, serving API, orchestrator), configured by
+  settings: `LLM_BASE_URL` / `LLM_API_KEY` / `REFERENCE_MODEL` for references, `INFERENCE_BASE_URL` /
+  `INFERENCE_API_KEY` / `INFERENCE_MODEL_PREFIX` for base + adapters. Default is the shared LiteLLM gateway on
+  `localhost:8090`, where the vLLM server's models are registered as `forge-base` and `forge-<adapter>`; pointing
+  the URL at vLLM (`:8101/v1`, empty prefix) talks to it directly. Each prediction records which deployment answered
+  (`x-litellm-model-name`), so a provider fallback is visible in the results.
 - Benchmarks (CUDA, later): multi-LoRA vs. separate merged models (memory, throughput, latency); llm-d routing vs.
   round-robin.
 
@@ -205,7 +214,9 @@ docs/             DESIGN.md, spike.md, PROGRESS.md (dated log), writeup.md
   offline simulator and kind agree (checked by `scripts/m2/live_check.py`). Observations from both are rendered by
   the same function. Every write, offline or live, passes the policy layer.
 - Reference outputs for the new adapters are rendered from the generator's ground truth (no frontier key, see
-  PROGRESS.md); the frontier path in the eval runner is implemented but not run.
+  PROGRESS.md). The general-model comparison runs through the gateway (`forge eval --reference --model <name>`)
+  with the same prompts and checkers; reasoning models get `reasoning_effort: low` and 1024 extra tokens so hidden
+  reasoning does not truncate the answer.
 
 ## 11. Milestones
 

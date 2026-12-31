@@ -4,7 +4,7 @@
 
 One small open model, several LoRA adapters fine-tuned for real engineering tasks (Kubernetes fixes, RCA, Jenkins
 pipelines, PromQL, bank SMS parsing), a router that picks the adapter, and multi-LoRA serving with vLLM and llm-d.
-Each adapter is scored by an automatic check against the base model and a prompted frontier model.
+Each adapter is scored by an automatic check against the base model and prompted general models, up to a 120B one.
 
 Status: milestones 0–3 measured, milestone 4 (SRE loop) and the llm-d manifests built; milestone 5 (CUDA) not
 started (no NVIDIA GPU). Base model Qwen3-1.7B, everything trained and served on an M3 Pro (18 GB). Full write-up:
@@ -12,16 +12,39 @@ started (no NVIDIA GPU). Base model Qwen3-1.7B, everything trained and served on
 
 ## Results
 
-Test splits hold out whole templates / phrasings / (fault, service) scenarios. Reference = gemma3:4b on Ollama with
-the same prompts (no frontier API key; the `--frontier` path is implemented, not run).
+Test splits hold out whole templates / phrasings / (fault, service) scenarios. All columns use the same prompts and
+the same checkers; only the model differs. gemma3:4b runs locally on Ollama. gpt-oss-120b (OpenAI's open-weight model)
+runs on free hosted tiers through the LLM gateway (Groq `openai/gpt-oss-120b`, falling back to Cloudflare Workers AI
+`@cf/openai/gpt-oss-120b` when Groq's daily cap is hit; each prediction records which one answered), with
+`reasoning_effort: low`, temperature 0 and 1024 extra tokens for its hidden reasoning. The free limits allow only
+the first 20 test examples per task for it.
 
-| adapter | automatic check | base 1.7B | gemma3:4b | LoRA 1.7B |
-|---|---|---|---|---|
-| `ledger` (bank SMS → JSON), n=100 | exact match | 0.23 | 0.30 | **0.91** |
-| `promql`, n=100 | same result on a seeded Prometheus | 0.08 | 0.17 | **0.44** |
-| `jenkins-pipeline`, n=50 | lint + every requested construct | 0.00 | 0.02 | **0.84** |
-| `rca`, n=100 | right service + fault + verbatim evidence | 0.07 | 0.25 | **0.73** |
-| `k8s-fix`, n=100 | cluster healthy after the commands | 0.00 | 0.23 | **0.86** |
+| adapter | automatic check | base 1.7B | gemma3:4b | gpt-oss-120b (n=20) | LoRA 1.7B |
+|---|---|---|---|---|---|
+| `ledger` (bank SMS → JSON), n=100 | exact match | 0.23 | 0.30 | 0.75 | **0.91** |
+| `promql`, n=100 | same result on a seeded Prometheus | 0.08 | 0.17 | **0.85** | 0.44 |
+| `jenkins-pipeline`, n=50 | lint + every requested construct | 0.00 | 0.02 | 0.75 | **0.84** |
+| `rca`, n=100 | right service + fault + verbatim evidence | 0.07 | 0.25 | 0.60 | **0.73** |
+| `k8s-fix`, n=100 | cluster healthy after the commands | 0.00 | 0.23 | 0.80 | **0.86** |
+
+**1.7B adapter vs. 120B general model, on the same 20 test examples per task** (`evals/results/gateway-reference.json`):
+
+| adapter | base 1.7B | gemma3:4b | gpt-oss-120b | LoRA 1.7B | gpt-oss-120b served by (Groq / Cloudflare) |
+|---|---|---|---|---|---|
+| `ledger` | 0.25 | 0.05 | 0.75 | **1.00** | 20 / 0 |
+| `promql` | 0.05 | 0.15 | **0.85** | 0.55 | 8 / 12 |
+| `jenkins-pipeline` | 0.00 | 0.00 | 0.75 | 0.80 | 0 / 20 |
+| `rca` | 0.05 | 0.30 | 0.60 | 0.70 | 0 / 20 |
+| `k8s-fix` | 0.00 | 0.20 | 0.80 | 0.85 | 0 / 20 |
+
+With n=20 one example is 0.05, so jenkins-pipeline, rca and k8s-fix are ties within noise. The adapter clearly wins
+only on `ledger` and clearly loses on `promql`: on templates held out from training, the adapter's 9 misses use the
+wrong grouping or function (a quantile where an average was asked), while gpt-oss's 3 misses only drop a `sum()`.
+Where gpt-oss loses points, it is mostly on house conventions the adapters were trained on: the rca fault taxonomy
+(`memory_leak` called `oom_limit`), the merchant field for ATM / UPI SMS in ledger, the `credentials` construct in
+Jenkinsfiles. So a 1.7B adapter matches or beats a 120B general model on four of five narrow tasks, partly because it
+learned the checker's conventions, and loses on the most open-ended one. llama-3.3-70b (Cloudflare) was not run:
+the gpt-oss fallback used up Cloudflare's daily free allowance first.
 
 Ledger is the M0 spike adapter with prompt v2; the current registry champion (sweep recipe) scores 0.78, the gate
 picked it on a validation slice that shares templates with training (explained in the write-up). Each adapter: one
@@ -73,6 +96,18 @@ are the exact command sequences behind the numbers above.
 
 Training picks the device at runtime (`cuda` → `mps` → `cpu`), logs to MLflow (and to Weights & Biases when
 `WANDB_API_KEY` is set), and registers the adapter with the `candidate` alias. `quant: 4bit` selects QLoRA.
+
+Training is local (PyTorch + PEFT + TRL, Optuna, MLflow) and calls no model API. Everything that calls a model, the
+eval references, the serving API and the SRE orchestrator, uses an OpenAI-compatible client set by URL + key + model
+name; the default is a shared LiteLLM gateway on `localhost:8090`, and pointing the URL at vLLM talks to it directly:
+
+```bash
+export LLM_API_KEY=...                                      # the gateway key; never commit it
+.venv/bin/forge eval promql --reference --model gpt-oss-120b --version v1 --limit 20   # any gateway model name
+scripts/gateway/batch_ref.sh gpt-oss-120b 20                # all five tasks, then scripts/gateway/subset_table.py
+# serving API / orchestrator: INFERENCE_BASE_URL (gateway, models forge-base / forge-<adapter>) or vLLM direct with
+# INFERENCE_BASE_URL=http://127.0.0.1:8101/v1 INFERENCE_MODEL_PREFIX=
+```
 
 Serving on a Mac uses vLLM with the vllm-metal plugin in its own venv; the exact command is in
 [docs/spike.md](docs/spike.md#3-serving-vllm-metal-multi-lora-works-with-peft-adapters-as-they-are). `forge serve`

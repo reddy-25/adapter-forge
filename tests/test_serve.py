@@ -44,3 +44,28 @@ def test_vllm_command_lists_each_champion():
     cmd = vllm_command("Qwen/Qwen3-1.7B", [ServedAdapter("ledger", 3, "/c/ledger/3/adapter")], port=8101)
     assert cmd[cmd.index("--lora-modules") + 1] == "ledger=/c/ledger/3/adapter"
     assert "8000" not in cmd
+
+
+def test_backend_names_gateway_models_and_sends_key():
+    import httpx
+
+    from forge.serve.services.backend import InferenceBackend
+
+    seen = []
+
+    def handler(request):
+        seen.append((request.headers["authorization"], httpx.Request.read(request)))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    async def go():
+        async with httpx.AsyncClient(
+            base_url="http://gw/v1", transport=httpx.MockTransport(handler), headers={"Authorization": "Bearer k"}
+        ) as client:
+            backend = InferenceBackend(client, "vllm", "base", StaticAdapterRepository(["promql"]), None, "forge-")
+            await backend.chat([ChatMessage(role="user", content="q")], "promql", 8)
+            await backend.chat([ChatMessage(role="user", content="q")], "none", 8)
+
+    asyncio.run(go())
+    assert [a for a, _ in seen] == ["Bearer k", "Bearer k"]
+    assert [b'"model":"forge-promql"' in b for _, b in seen] == [True, False]
+    assert b'"model":"forge-base"' in seen[1][1]

@@ -19,8 +19,8 @@ wait_ollama_idle
 eval "$CMD" > outputs/logs/vllm-e2.log 2>&1 &
 VLLM=$!
 for i in $(seq 1 120); do curl -sf $EP/models >/dev/null && break; sleep 5; done
-run $F sre-eval --backend kind --per-fault 2 --endpoint $EP --out outputs/evals/sre-eval-kind.json
-run $F sre-eval --backend kind --per-fault 2 --structured --endpoint $EP --out outputs/evals/sre-eval-kind-structured.json
+run $F sre-eval --backend kind --per-fault 2 --endpoint $EP --model-prefix '' --out outputs/evals/sre-eval-kind.json
+run $F sre-eval --backend kind --per-fault 2 --structured --endpoint $EP --model-prefix '' --out outputs/evals/sre-eval-kind-structured.json
 kill $VLLM 2>/dev/null; pkill -f "vllm serve Qwen/Qwen3-1.7B"; VLLM=
 
 # llm-d manifests on kind with the inference simulator (EPP now has a scheduler config)

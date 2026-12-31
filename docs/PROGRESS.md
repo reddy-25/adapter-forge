@@ -10,7 +10,7 @@ with other projects' containers and jobs (heavy jobs are serialized with a machi
 
 | Decision | Why |
 |---|---|
-| Reference baseline is **gemma3:4b** (Ollama, Q4_K_M), not a frontier model | No frontier API key on the machine. The frontier path exists (`forge eval <task> --frontier`, any OpenAI-compatible API via `FRONTIER_*` settings) and is marked "not run (no key)" everywhere. The local `qwen3:4b` is the thinking-only 2507 build and ignores `think: false`, so it spends hundreds of tokens per answer; gemma3:4b is the strongest local model that answers directly. |
+| Reference baseline is **gemma3:4b** (Ollama, Q4_K_M), not a frontier model | No frontier API key on the machine at the time (superseded the same evening: gpt-oss-120b through the LLM gateway, see the last section). The local `qwen3:4b` is the thinking-only 2507 build and ignores `think: false`, so it spends hundreds of tokens per answer; gemma3:4b is the strongest local model that answers directly. |
 | Training targets for promql, jenkins-pipeline, rca and k8s-fix are **rendered from the generator's ground truth** | The design planned frontier-written references (kept only if they pass the checker). Without a key, references come from the same spec the checker uses, so every reference passes by construction (self-scores 1.0, checked in tests). Consequence: the adapters learn one canonical style; a frontier-written set would add variety. |
 | Small training runs (120–400 examples, one epoch, ≤ ~12 min) | Laptop budget and a shared machine. Numbers are "what a short LoRA run buys", not tuned ceilings. |
 | Sweep: 8 Optuna trials on ledger, 200 examples / 25 steps each, scored on 60 validation examples | DESIGN §4 stage 1 at laptop scale. The best recipe is carried to the other adapters without re-tuning (stage 2 skipped for time). |
@@ -344,3 +344,61 @@ request, so other projects that had waited ~3 h could run. E2 queues after that.
 
 - Orchestrator on kind, free-form: n=14, recovered 0.50, root cause top-1 0.64, low confidence 0.43, wrong fix 0.07, setup errors 0.00, mean time to recovery 18.0 s.
 - Orchestrator on kind, constrained decoding: n=14, recovered 0.79, root cause top-1 1.00, low confidence 0.07, wrong fix 0.14, setup errors 0.00, mean time to recovery 15.1 s.
+
+## 2026-12-31 (evening): model calls through the LLM gateway, the 120B reference
+
+**What changed.** Training stays local (PyTorch + PEFT + TRL, Optuna, MLflow) and calls no model API. Everything
+that calls a model now uses one OpenAI-compatible client shape configured by settings (URL + key + model name):
+
+- Eval runner: `forge eval <task> --reference --model <gateway model>` goes to `LLM_BASE_URL` (default the shared
+  LiteLLM gateway, `http://localhost:8090/v1`) with `LLM_API_KEY`. `--endpoint <url>` still talks to vLLM directly.
+  The old `--frontier` flag and `FRONTIER_*` / `OLLAMA_BASE_URL` settings are gone; gemma3:4b is now
+  `--reference --model local-gemma3-4b` (the same Ollama model, through the gateway); the M1/M2 batch scripts were
+  updated to that spelling.
+- Each prediction row records `served_by` (LiteLLM's `x-litellm-model-name`), and the summary counts them, so a
+  provider fallback is visible in the results. 429s back off up to 60 s (free tiers have per-minute token caps).
+- Serving API and orchestrator: `INFERENCE_BASE_URL` (default the gateway) + `INFERENCE_API_KEY` (default the
+  gateway key) + `INFERENCE_MODEL_PREFIX` (`forge-`: the gateway names vLLM's models `forge-base`,
+  `forge-<adapter>`). vLLM direct: `INFERENCE_BASE_URL=http://127.0.0.1:8101/v1 INFERENCE_MODEL_PREFIX=`; the
+  M3/M4 batch scripts pin that (`sre-eval --model-prefix ''`).
+- The gateway's `config.yaml` got six entries, `forge-base` and `forge-<adapter>` → `openai/<name>` at
+  `http://host.docker.internal:8101/v1`, with Qwen3 thinking off. They answer only while vLLM runs.
+
+**Reference column: gpt-oss-120b** (`scripts/gateway/batch_ref.sh gpt-oss-120b 20`, log
+`outputs/logs/gateway-ref-gpt-oss-120b.log`, collected in `evals/results/summary.jsonl`). Same prompts, same
+checkers; `reasoning_effort: low`, temperature 0, the task's answer budget + 1024 tokens for hidden reasoning (no
+answer came back empty). Free limits: Groq allows ~100 requests/day for this model and had 30 left, so the run is the
+first 20 test examples per task (100 requests): 28 answered by Groq (`groq/openai/gpt-oss-120b`), 72 by the
+gateway's fallback to Cloudflare Workers AI (`@cf/openai/gpt-oss-120b`), the same open weights. The other columns are
+re-scored on the same 20 examples from their saved predictions (`scripts/gateway/subset_table.py` →
+`evals/results/gateway-reference.json`):
+
+| task (primary metric) | n | base 1.7B | gemma3:4b | gpt-oss-120b | LoRA 1.7B |
+|---|---|---|---|---|---|
+| ledger (exact match) | 20 | 0.25 | 0.05 | 0.75 | **1.00** |
+| promql (execution match) | 20 | 0.05 | 0.15 | **0.85** | 0.55 |
+| jenkins-pipeline (all checks) | 20 | 0.00 | 0.00 | 0.75 | 0.80 |
+| rca (service + fault + evidence) | 20 | 0.05 | 0.30 | 0.60 | 0.70 |
+| k8s-fix (healthy after fix) | 20 | 0.00 | 0.20 | 0.80 | 0.85 |
+
+Secondary gpt-oss metrics: ledger mean field accuracy 0.96; promql exact string 0.55; jenkins construct recall
+0.97, lint 1.00; rca top-1 service 1.00, fault 0.75, evidence verbatim 0.80; k8s-fix fault 0.85, no forbidden or
+failed commands.
+
+Reading (n=20, one example = 0.05):
+- **Adapter ahead:** ledger (+5 examples). gpt-oss's misses are conventions: `merchant` for ATM withdrawals and UPI
+  handles (the generator's convention is null / the VPA), one day-month swap.
+- **Ties within noise:** jenkins-pipeline (−1), rca (−2), k8s-fix (−1). gpt-oss always names the right rca service
+  (top-1 1.00) and loses on the fault taxonomy (`memory_leak` → `oom_limit`, `slow_dependency` → `bad_deploy`) and on
+  quoting evidence verbatim; its jenkins misses are a missing `credentials` binding; its k8s-fix misses identify
+  the fault (fault accuracy 0.85) but leave the service unready (still OOMKilled twice, a Service with no ready
+  endpoints, a pod still crash-looping on a missing ConfigMap).
+- **gpt-oss ahead:** promql (+6). Held-out templates are where a 1.7B adapter trained on 400 examples breaks: wrong
+  grouping or a quantile where an average was asked. gpt-oss's 3 misses all drop an outer `sum()`.
+- So the fine-tune buys a small local model that matches a 120B general model on the narrow, convention-heavy
+  tasks, and it does not generalize to new query shapes like the 120B model does. Part of the adapters' edge is the
+  checker's conventions they were trained on (targets rendered from the generators); a general model is not told
+  those conventions beyond the prompt.
+- **llama-3.3-70b not run.** It is on Cloudflare only, and the gpt-oss fallback (72 requests, long prompts, hidden
+  reasoning) used up the day's shared Cloudflare free allowance: its first requests got "you have used up your daily
+  free allocation". Re-run with `scripts/gateway/batch_ref.sh llama-3.3-70b 20` after the reset.

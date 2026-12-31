@@ -99,27 +99,26 @@ def _generator(args: argparse.Namespace, c: Container, max_new_tokens: int):  # 
     from forge.train.device import TorchCapabilities, select_device
 
     s = c.settings
-    if args.frontier:
-        if not s.frontier_enabled or s.frontier_api_key is None:
-            raise ConfigError("frontier baseline not run: FRONTIER_API_KEY is not set")
-        return OpenAICompatGenerator(
-            s.frontier_base_url,
-            s.frontier_model,
-            api_key=s.frontier_api_key.get_secret_value(),
-            max_new_tokens=max_new_tokens,
-            concurrency=args.concurrency,
-        )
     if args.reference:
+        # a general model through the LLM gateway; same prompts and checkers, extra room for hidden reasoning
         return OpenAICompatGenerator(
-            s.ollama_base_url,
+            s.llm_base_url,
             args.model or s.reference_model,
-            max_new_tokens=max_new_tokens,
+            api_key=s.llm_key,
+            extra_body=s.reference_extra_body,
+            max_new_tokens=max_new_tokens + s.reference_reasoning_tokens,
             concurrency=args.concurrency,
+            retries=5,
         )
     if args.endpoint:
         extra = json.loads(args.extra_body) if args.extra_body else None
         return OpenAICompatGenerator(
-            args.endpoint, args.model, extra_body=extra, max_new_tokens=max_new_tokens, concurrency=args.concurrency
+            args.endpoint,
+            args.model,
+            api_key=args.api_key or s.llm_key,
+            extra_body=extra,
+            max_new_tokens=max_new_tokens,
+            concurrency=args.concurrency,
         )
     if not args.model:
         raise ConfigError("--model is required for a local model")
@@ -207,7 +206,7 @@ def _tools_eval(args: argparse.Namespace, c: Container) -> None:
     tcs = []
     for task in ("k8s-fix", "rca", "promql", "jenkins-pipeline"):
         tcs += cases(task, build_task(task, c.settings).load(Path(args.root), args.version, args.split)[: args.limit])
-    emb = OllamaEmbedder(c.settings.ollama_base_url.removesuffix("/v1"))
+    emb = OllamaEmbedder(c.settings.embed_base_url)
     ks = (3, 5, 8, 12)
     report: dict[str, object] = {"n_tools": len(tools), "split": args.split, "n_cases": len(tcs), "recall": {}}
     for label, hints, cond, per_server in (
@@ -309,7 +308,14 @@ def _sre_eval(args: argparse.Namespace, c: Container) -> None:
     from forge.orchestrator.models import Budget
     from forge.orchestrator.schemas import structured
 
-    model = OpenAICompatChat(args.endpoint, c.settings.inference_extra_body, structured() if args.structured else None)
+    s = c.settings
+    model = OpenAICompatChat(
+        args.endpoint or s.inference_base_url,
+        s.inference_extra_body,
+        structured() if args.structured else None,
+        api_key=s.inference_key,
+        model_prefix=s.inference_model_prefix if args.model_prefix is None else args.model_prefix,
+    )
     tracer = c.tracer_provider.get_tracer("forge.orchestrator")
     scs = scenarios(args.per_fault)
     budget = Budget(max_seconds=args.max_seconds)
@@ -371,9 +377,11 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--model", help="HF model id, served model name with --endpoint, or Ollama model")
     e.add_argument("--adapter", help="local PEFT adapter dir")
     e.add_argument("--quant", default="none", choices=["none", "4bit"], help="load the local base in 4-bit")
-    e.add_argument("--endpoint", help="OpenAI-compatible base URL instead of a local model")
-    e.add_argument("--reference", action="store_true", help="local reference model via Ollama")
-    e.add_argument("--frontier", action="store_true", help="frontier model (needs FRONTIER_API_KEY)")
+    e.add_argument("--endpoint", help="OpenAI-compatible base URL (gateway or vLLM) instead of a local model")
+    e.add_argument("--api-key", help="bearer key for --endpoint (default LLM_API_KEY)")
+    e.add_argument(
+        "--reference", action="store_true", help="general model through the LLM gateway (--model, default gpt-oss-120b)"
+    )
     e.add_argument("--extra-body", help="JSON merged into each request")
     e.add_argument("--concurrency", type=int, default=1)
     e.add_argument("--version", required=True)
@@ -433,7 +441,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     se = sub.add_parser("sre-eval", help="end-to-end orchestrator eval on injected faults")
     se.add_argument("--backend", default="sim", choices=["sim", "kind"])
-    se.add_argument("--endpoint", default="http://127.0.0.1:8101/v1")
+    se.add_argument("--endpoint", help="OpenAI-compatible base URL (default INFERENCE_BASE_URL, the gateway)")
+    se.add_argument("--model-prefix", help="adapter model name prefix (default INFERENCE_MODEL_PREFIX; '' for vLLM)")
     se.add_argument("--per-fault", type=int, default=2)
     se.add_argument("--max-seconds", type=float, default=180.0)
     se.add_argument("--out", default="outputs/evals/sre-eval.json")
