@@ -20,6 +20,7 @@ wait_ollama_idle
 eval "$CMD" > outputs/logs/vllm-e.log 2>&1 &
 VLLM=$!
 for i in $(seq 1 120); do curl -sf $EP/models >/dev/null && break; sleep 5; done
+run $F sre-eval --backend sim --per-fault 3 --endpoint $EP --out outputs/evals/sre-eval-sim.json
 run $F sre-eval --backend kind --per-fault 2 --endpoint $EP --out outputs/evals/sre-eval-kind.json
 kill $VLLM; wait $VLLM 2>/dev/null
 

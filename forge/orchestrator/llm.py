@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Protocol
 
 import httpx
@@ -10,6 +11,7 @@ import httpx
 from forge.core.errors import UpstreamError
 
 Messages = list[dict[str, str]]
+_THINK = re.compile(r"^\s*<think>.*?</think>\s*", re.S)
 
 
 class ChatModel(Protocol):
@@ -34,4 +36,5 @@ class OpenAICompatChat:
             raise UpstreamError(f"model server returned {resp.status_code}: {resp.text[:200]}")
         data = resp.json()
         usage = data.get("usage") or {}
-        return data["choices"][0]["message"]["content"] or "", int(usage.get("total_tokens", 0))
+        text = _THINK.sub("", data["choices"][0]["message"]["content"] or "")
+        return text, int(usage.get("total_tokens", 0))

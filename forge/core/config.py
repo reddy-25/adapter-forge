@@ -29,7 +29,10 @@ class Settings(BaseSettings):
     inference_timeout_s: float = Field(default=60.0, gt=0)
     serve_adapters: list[str] = Field(default_factory=lambda: ["ledger"])
     # merged into every backend request, e.g. {"chat_template_kwargs": {"enable_thinking": false}} for Qwen3
-    inference_extra_body: dict[str, Any] = Field(default_factory=dict)
+    # adapters were trained with Qwen3 thinking off; the server must render the same template or they answer off-format
+    inference_extra_body: dict[str, Any] = Field(
+        default_factory=lambda: {"chat_template_kwargs": {"enable_thinking": False}}
+    )
 
     # frontier baseline: any OpenAI-compatible chat API (OpenAI, or Anthropic's OpenAI-compatible endpoint)
     frontier_base_url: str = "https://api.openai.com/v1"
