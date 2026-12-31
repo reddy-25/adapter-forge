@@ -245,6 +245,64 @@ def _tools_eval(args: argparse.Namespace, c: Container) -> None:
     print(json.dumps(report, indent=2))
 
 
+def _router_train(args: argparse.Namespace, c: Container) -> None:
+    from forge.router import data
+    from forge.router.embedding import EmbeddingRouter, choose_threshold, evaluate, train
+    from forge.tools.selection import OllamaEmbedder
+    from forge.train.tracking import MlflowTracker
+
+    samples = data.build(
+        Path(args.root), args.version, c.settings, {"train": args.n_train, "val": args.n_val, "test": args.n_test}
+    )
+    emb = OllamaEmbedder(c.settings.embed_base_url)
+    clf, classes = train(emb, [s.text for s in samples["train"]], [s.label for s in samples["train"]])
+    router = EmbeddingRouter(emb, clf, classes, 0.0)
+    val_p = router.probabilities([s.text for s in samples["val"]])
+    threshold = choose_threshold(val_p, classes, [s.label for s in samples["val"]], args.max_wrong)
+    router = EmbeddingRouter(emb, clf, classes, threshold)
+    test_p = router.probabilities([s.text for s in samples["test"]])
+    m = evaluate(test_p, classes, [s.label for s in samples["test"]], threshold)
+    router.save(Path(args.out))
+    summary = {"threshold": threshold, "n": {k: len(v) for k, v in samples.items()}, "test": m.__dict__}
+    if not args.no_track:
+        tracker = MlflowTracker(c.settings.mlflow_tracking_uri, c.settings.mlflow_experiment)
+        with tracker.run("router-train", tags={"kind": "router"}):
+            tracker.log_params(
+                {
+                    "embedder": "nomic-embed-text",
+                    "classifier": "logreg",
+                    "threshold": threshold,
+                    "max_wrong": args.max_wrong,
+                }
+            )
+            tracker.log_metrics({f"test_{k}": v for k, v in m.__dict__.items() if isinstance(v, float)})
+            tracker.log_dict(summary, "router/report.json")
+            tracker.log_artifacts(Path(args.out), "router")
+    Path(args.out, "report.json").write_text(json.dumps(summary, indent=2), "utf-8")
+    print(json.dumps(summary, indent=2))
+
+
+def _serve_plan(args: argparse.Namespace, c: Container) -> None:
+    import shlex
+
+    from forge.serve.repositories.registry import resolve_champions, vllm_command
+    from forge.train.tracking import MlflowAdapterRegistry
+
+    adapters = resolve_champions(
+        MlflowAdapterRegistry(c.settings.mlflow_tracking_uri), args.adapters, Path(args.cache), args.alias
+    )
+    cmd = vllm_command(args.base_model, adapters, args.port, args.max_lora_rank)
+    print(
+        json.dumps(
+            {
+                "adapters": [{"name": a.name, "version": a.version, "path": str(a.path)} for a in adapters],
+                "command": shlex.join(cmd),
+            },
+            indent=2,
+        )
+    )
+
+
 def _analyze(args: argparse.Namespace, _: Container) -> None:
     from forge.evals.analysis import breakdown, load_rows, markdown
 
@@ -327,6 +385,26 @@ def build_parser() -> argparse.ArgumentParser:
     te.add_argument("--k", type=int, default=8)
     te.add_argument("--out", default="outputs/evals/tools-eval.json")
     te.set_defaults(fn=_tools_eval)
+
+    rt = sub.add_parser("router-train", help="train the embedding router and pick its threshold on validation")
+    rt.add_argument("--version", default="v1")
+    rt.add_argument("--root", default="data")
+    rt.add_argument("--n-train", type=int, default=120, help="prompts per adapter")
+    rt.add_argument("--n-val", type=int, default=40)
+    rt.add_argument("--n-test", type=int, default=60)
+    rt.add_argument("--max-wrong", type=float, default=0.01, help="wrong-adapter budget on validation")
+    rt.add_argument("--out", default="outputs/router")
+    rt.add_argument("--no-track", action="store_true")
+    rt.set_defaults(fn=_router_train)
+
+    sp = sub.add_parser("serve-plan", help="vLLM command serving each adapter's registry champion")
+    sp.add_argument("--adapters", nargs="+", default=["ledger", "promql", "jenkins-pipeline", "rca", "k8s-fix"])
+    sp.add_argument("--alias", default="champion")
+    sp.add_argument("--base-model", default="Qwen/Qwen3-1.7B")
+    sp.add_argument("--port", type=int, default=8101)
+    sp.add_argument("--max-lora-rank", type=int, default=32)
+    sp.add_argument("--cache", default="outputs/serve")
+    sp.set_defaults(fn=_serve_plan)
 
     a = sub.add_parser("analyze", help="per-group error breakdown of a predictions file")
     a.add_argument("--predictions", required=True)

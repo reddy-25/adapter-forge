@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434/v1"
     reference_model: str = "gemma3:4b"
 
+    # router: directory written by `forge router train`; unset or missing → every unnamed request goes to the base
+    router_dir: str | None = None
+    embed_base_url: str = "http://127.0.0.1:11434"
+
     # task checkers
     prometheus_url: str = "http://127.0.0.1:8190"
     jenkins_url: str | None = None  # optional: declarative linter of a running Jenkins

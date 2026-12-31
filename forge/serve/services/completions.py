@@ -21,7 +21,14 @@ class CompletionService:
     async def complete(self, req: CompletionRequest) -> CompletionResponse:
         with self._tracer.start_as_current_span("completion") as span:
             routed = req.adapter is None
-            adapter = req.adapter or self._router.route(req.messages[-1].content).adapter
+            if req.adapter is None:
+                decision = self._router.route(req.messages[-1].content)
+                adapter = decision.adapter
+                span.set_attributes(
+                    {"forge.router.confidence": decision.confidence, "forge.router.reason": decision.reason}
+                )
+            else:
+                adapter = req.adapter
             if adapter != NONE_ADAPTER and self._adapters.index_of(adapter) is None:
                 raise UnknownAdapterError(f"unknown adapter '{adapter}'")
             span.set_attributes({"forge.adapter": adapter, "forge.routed": routed})

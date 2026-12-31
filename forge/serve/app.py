@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
@@ -14,6 +15,16 @@ from forge.serve.controllers.completions import router as completions_router
 from forge.serve.repositories.adapters import StaticAdapterRepository
 from forge.serve.services.backend import InferenceBackend
 from forge.serve.services.completions import CompletionService
+
+
+def build_router(container: Container) -> Router:
+    s = container.settings
+    if s.router_dir and (Path(s.router_dir) / "router.json").exists():
+        from forge.router.embedding import EmbeddingRouter
+        from forge.tools.selection import OllamaEmbedder
+
+        return EmbeddingRouter.load(Path(s.router_dir), OllamaEmbedder(s.embed_base_url))
+    return FallbackRouter()
 
 
 def create_app(container: Container | None = None, router: Router | None = None) -> FastAPI:
@@ -31,7 +42,7 @@ def create_app(container: Container | None = None, router: Router | None = None)
             app.state.completion_service = CompletionService(
                 backend,
                 adapters,
-                router or FallbackRouter(),
+                router or build_router(container),
                 container.tracer_provider.get_tracer("forge.serve"),
             )
             yield
