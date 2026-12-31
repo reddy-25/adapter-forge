@@ -204,3 +204,29 @@ the first tool it calls one of the needed tools?):
 
 Selection cuts the prompt by about two thirds and helps a little. The gap to the oracle shows that tool retrieval,
 not the model, is the bottleneck for a 1.7B model.
+
+### Milestone 3: router, registry-backed multi-LoRA serving, demo page
+
+**Built:** embedding router (nomic-embed-text through Ollama, then logistic regression over the 5 adapters +
+`none`), with a confidence threshold picked on validation as the lowest that keeps the wrong-adapter rate ≤ 1%;
+below it, or when the class is `none`, the request goes to the base model. Router decision, confidence and reason
+are on the API response and the trace span. `forge serve-plan` reads every `champion` alias from the MLflow
+registry, downloads the adapters and prints the vLLM command, so serving always runs what the gate promoted. The
+API serves a small demo page at `/` (port 8102). llm-d manifests (InferencePool v1, EPP, HTTPRoute) with a CUDA
+vLLM overlay and a kind overlay using the llm-d inference simulator.
+
+**Router** (train 642 / val 211 / test 317 requests drawn from each task's own split plus 20 `none` templates
+split 12/3/5; test requests come from unseen templates):
+
+| | value |
+|---|---|
+| threshold (chosen on val) | 0.35 |
+| test accuracy (6 classes) | 0.987 |
+| wrong-adapter rate (sent to the wrong adapter) | **0.009** (3 of 317) |
+| adapter recall, each of 5 adapters | 1.00 |
+| `none` recall (generic questions kept on the base model) | 0.82 (14 of 17) |
+
+The three errors are all generic requests that went to an adapter (one each to jenkins-pipeline, k8s-fix, promql),
+i.e. "general devops question" looks like an adapter task. That is the cheap direction to be wrong in (an adapter
+still answers in its format); the 1% target is met, but the `none` class is small (5 test templates) and the
+number is noisy.

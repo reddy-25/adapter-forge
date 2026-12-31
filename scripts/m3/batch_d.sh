@@ -4,6 +4,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 F=.venv/bin/forge
+# Models another project left loaded in Ollama expire after their keep-alive; wait for that so vLLM gets memory.
+wait_ollama_idle() { for i in $(seq 1 36); do curl -s localhost:11434/api/ps | grep -q '"name"' || return 0; sleep 10; done; }
 run() { echo "=== $(date -u +%H:%M:%S) $*"; "$@" || echo "!!! failed: $*"; }
 EP=http://127.0.0.1:8101/v1
 EXTRA='{"chat_template_kwargs": {"enable_thinking": false}}'
@@ -13,6 +15,7 @@ echo "$PLAN"
 CMD=$(echo "$PLAN" | .venv/bin/python -c "import json,sys; print(json.load(sys.stdin)['command'])")
 CMD="${CMD/vllm serve/.venv-vllm/bin/vllm serve} --max-num-seqs 64"
 echo "=== starting: $CMD"
+wait_ollama_idle
 eval "$CMD" > outputs/logs/vllm.log 2>&1 &
 VLLM=$!
 trap 'kill $VLLM $API 2>/dev/null; wait $VLLM 2>/dev/null' EXIT
