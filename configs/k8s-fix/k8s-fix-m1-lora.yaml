@@ -13,7 +13,7 @@ optim:
   scheduler: linear
   warmup_ratio: 0.1
   epochs: 1
-  per_device_batch: 2
+  per_device_batch: 1
   effective_batch: 8
 data:
   adapter: k8s-fix

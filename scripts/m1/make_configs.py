@@ -37,7 +37,7 @@ for adapter, (n, seq) in RUNS.items():
                 "scheduler": best["scheduler"],
                 "warmup_ratio": best["warmup_ratio"],
                 "epochs": 1,
-                "per_device_batch": 4 if seq <= 1024 else 2,
+                "per_device_batch": 4 if seq <= 768 else 1,  # seq 1024 at batch 4 swapped on 18 GB
                 "effective_batch": 8,
             },
             "data": {"adapter": adapter, "version": "v1", "limit_train": n, "limit_eval": 20},

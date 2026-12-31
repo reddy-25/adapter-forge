@@ -6,6 +6,11 @@ F=.venv/bin/forge
 BASE=Qwen/Qwen3-1.7B
 run() { echo "=== $(date -u +%H:%M:%S) $*"; "$@" || echo "!!! failed: $*"; }
 
+# jenkins-pipeline retried here at per-device batch 1 (batch 4 at seq 1024 swapped in batch B)
+run $F train --config configs/jenkins-pipeline/jenkins-pipeline-m1-lora.yaml
+run $F eval jenkins-pipeline --model $BASE --adapter outputs/jenkins-pipeline-m1-lora/adapter --version v1 --limit 50 --label m1-lora
+run $F promote jenkins-pipeline --task jenkins-pipeline --version v1 --split val --limit 30
+
 run $F eval rca --reference --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
 run $F eval k8s-fix --reference --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
 run $F router-train --version v1
