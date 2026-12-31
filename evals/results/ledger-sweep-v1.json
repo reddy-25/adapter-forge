@@ -1,0 +1,152 @@
+{
+  "study": "ledger-sweep-v1",
+  "metric": "val_exact_match_rate",
+  "best_value": 0.9166666666666666,
+  "best_params": {
+    "learning_rate": 0.00022987528923660826,
+    "r": 32,
+    "alpha_multiplier": 2,
+    "dropout": 0.05,
+    "target_modules": "all-linear",
+    "scheduler": "linear",
+    "warmup_ratio": 0.1
+  },
+  "trials": [
+    {
+      "number": 0,
+      "value": 0.31666666666666665,
+      "params": {
+        "learning_rate": 0.00011844319751820405,
+        "r": 8,
+        "alpha_multiplier": 1,
+        "dropout": 0.05,
+        "target_modules": "attention",
+        "scheduler": "cosine",
+        "warmup_ratio": 0.03
+      },
+      "eval_loss": 0.16913029551506042,
+      "peak_mem_gb": 7.751678466796875,
+      "train_loss": 0.36543950080871584,
+      "wall_time_s": 197.57197458297014
+    },
+    {
+      "number": 1,
+      "value": 0.7,
+      "params": {
+        "learning_rate": 7.627364729026308e-05,
+        "r": 16,
+        "alpha_multiplier": 2,
+        "dropout": 0.1,
+        "target_modules": "all-linear",
+        "scheduler": "linear",
+        "warmup_ratio": 0.03
+      },
+      "eval_loss": 0.023633945733308792,
+      "peak_mem_gb": 8.964584350585938,
+      "train_loss": 0.1593724110722542,
+      "wall_time_s": 241.57463154103607
+    },
+    {
+      "number": 2,
+      "value": 0.7833333333333333,
+      "params": {
+        "learning_rate": 0.0002025418890664836,
+        "r": 32,
+        "alpha_multiplier": 1,
+        "dropout": 0.1,
+        "target_modules": "attention",
+        "scheduler": "cosine",
+        "warmup_ratio": 0.03
+      },
+      "eval_loss": 0.012437017634510994,
+      "peak_mem_gb": 8.962600708007812,
+      "train_loss": 0.11759334027767182,
+      "wall_time_s": 206.87996812490746
+    },
+    {
+      "number": 3,
+      "value": 0.9166666666666666,
+      "params": {
+        "learning_rate": 0.00022987528923660826,
+        "r": 32,
+        "alpha_multiplier": 2,
+        "dropout": 0.05,
+        "target_modules": "all-linear",
+        "scheduler": "linear",
+        "warmup_ratio": 0.1
+      },
+      "eval_loss": 0.00864440854638815,
+      "peak_mem_gb": 10.238021850585938,
+      "train_loss": 0.09963393725454807,
+      "wall_time_s": 246.44289354095235
+    },
+    {
+      "number": 4,
+      "value": 0.8,
+      "params": {
+        "learning_rate": 6.666862869328242e-05,
+        "r": 32,
+        "alpha_multiplier": 2,
+        "dropout": 0.05,
+        "target_modules": "all-linear",
+        "scheduler": "linear",
+        "warmup_ratio": 0.1
+      },
+      "eval_loss": 0.011892182752490044,
+      "peak_mem_gb": 10.238021850585938,
+      "train_loss": 0.14253372013568877,
+      "wall_time_s": 253.27933699986897
+    },
+    {
+      "number": 5,
+      "value": 0.8333333333333334,
+      "params": {
+        "learning_rate": 0.0002527741867793454,
+        "r": 32,
+        "alpha_multiplier": 2,
+        "dropout": 0.05,
+        "target_modules": "all-linear",
+        "scheduler": "linear",
+        "warmup_ratio": 0.1
+      },
+      "eval_loss": 0.011702517047524452,
+      "peak_mem_gb": 10.238021850585938,
+      "train_loss": 0.10188675530254841,
+      "wall_time_s": 256.5431417499203
+    },
+    {
+      "number": 6,
+      "value": 0.7666666666666667,
+      "params": {
+        "learning_rate": 0.00040268918375024036,
+        "r": 8,
+        "alpha_multiplier": 1,
+        "dropout": 0.05,
+        "target_modules": "all-linear",
+        "scheduler": "linear",
+        "warmup_ratio": 0.1
+      },
+      "eval_loss": 0.011445012874901295,
+      "peak_mem_gb": 10.236038208007812,
+      "train_loss": 0.13890193432569503,
+      "wall_time_s": 253.3068710421212
+    },
+    {
+      "number": 7,
+      "value": 0.6666666666666666,
+      "params": {
+        "learning_rate": 0.00011542027561157126,
+        "r": 8,
+        "alpha_multiplier": 2,
+        "dropout": 0.05,
+        "target_modules": "all-linear",
+        "scheduler": "cosine",
+        "warmup_ratio": 0.1
+      },
+      "eval_loss": 0.02495737001299858,
+      "peak_mem_gb": 9.915725708007812,
+      "train_loss": 0.19386343508958817,
+      "wall_time_s": 250.39862775010988
+    }
+  ]
+}
