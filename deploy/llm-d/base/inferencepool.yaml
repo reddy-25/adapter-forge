@@ -1,0 +1,15 @@
+apiVersion: inference.networking.k8s.io/v1
+kind: InferencePool
+metadata:
+  name: adapter-forge
+spec:
+  selector:
+    matchLabels:
+      app: adapter-forge-vllm
+  targetPorts:
+    - number: 8101
+  endpointPickerRef:
+    name: adapter-forge-epp
+    port:
+      number: 9002
+    failureMode: FailOpen
