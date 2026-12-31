@@ -1,0 +1,334 @@
+{
+  "backend": "kind",
+  "structured": false,
+  "summary": {
+    "n": 14,
+    "recovery_rate": 0.5,
+    "diagnosis_top1": 0.6428571428571429,
+    "fault_accuracy": 0.5714285714285714,
+    "low_confidence_rate": 0.42857142857142855,
+    "wrong_fix_rate": 0.07142857142857142,
+    "budget_exhausted_rate": 0.0,
+    "error_rate": 0.0,
+    "setup_error_rate": 0.0,
+    "mean_seconds_to_recovery": 17.99583454180642,
+    "mean_tool_calls": 2.142857142857143,
+    "mean_tokens": 1897.0714285714287
+  },
+  "runs": [
+    {
+      "fault": "image_pull",
+      "service": "cart",
+      "outcome": "recovered",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to cart failing)",
+      "root_cause": "cart",
+      "fault_type": "image_pull",
+      "evidence": [
+        "cart-9f5cfd5c7-gw2zb        0/1     ImagePullBackOff   0",
+        "Warning  Failed  pod/cart-9f5cfd5c7-gw2zb  Failed to pull image \"busybox:lates\": rpc error: code = NotFound desc = failed to pull and unpack image \"docker.io/library/busybox:lates\": failed to resolve reference \"docker.io/library/busybox:lates\": docker.io/library/busybox:lates: not found"
+      ],
+      "summary": "deployment/cart was rolled out with image busybox:lates, which does not exist; it was rolled back to busybox:1.36",
+      "actions": [
+        "kubectl -n shop set image deployment/cart cart=busybox:1.36"
+      ],
+      "action_results": [
+        "ok"
+      ],
+      "rolled_back": [],
+      "escalation": "",
+      "recovered": true,
+      "tool_calls": 3,
+      "tokens": 2381,
+      "seconds": 14.905203833943233
+    },
+    {
+      "fault": "image_pull",
+      "service": "catalog",
+      "outcome": "recovered",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to catalog failing)",
+      "root_cause": "catalog",
+      "fault_type": "image_pull",
+      "evidence": [
+        "catalog-74c88b4c4c-n2vn8    0/1     ImagePullBackOff   0",
+        "Warning  Failed  pod/catalog-74c88b4c4c-n2vn8  Error: ImagePullBackOff"
+      ],
+      "summary": "deployment/catalog updated to image busybox:13.6, which is not present in the registry; it pulls from docker.io/library/busybox:13.6",
+      "actions": [
+        "kubectl -n shop set image deployment/catalog catalog=busybox:1.36"
+      ],
+      "action_results": [
+        "ok"
+      ],
+      "rolled_back": [],
+      "escalation": "",
+      "recovered": true,
+      "tool_calls": 3,
+      "tokens": 2389,
+      "seconds": 13.43138941586949
+    },
+    {
+      "fault": "missing_configmap",
+      "service": "cart",
+      "outcome": "recovered",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to cart failing)",
+      "root_cause": "cart",
+      "fault_type": "missing_configmap",
+      "evidence": [
+        "cart-bddd5f679-5kt4r        0/1     CreateContainerConfigError   0",
+        "cart       <none>",
+        "Warning  Failed  pod/cart-bddd5f679-5kt4r  Error: configmap \"cart-config\" not found"
+      ],
+      "summary": "deployment/cart uses configmap cart-config, which does not exist",
+      "actions": [
+        "kubectl -n shop create configmap cart-config --from-literal=APP_MODE=production --from-literal=LOG_LEVEL=info"
+      ],
+      "action_results": [
+        "ok"
+      ],
+      "rolled_back": [],
+      "escalation": "",
+      "recovered": true,
+      "tool_calls": 3,
+      "tokens": 2192,
+      "seconds": 22.523701125057414
+    },
+    {
+      "fault": "missing_configmap",
+      "service": "checkout",
+      "outcome": "recovered",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to checkout failing)",
+      "root_cause": "checkout",
+      "fault_type": "missing_configmap",
+      "evidence": [
+        "checkout-7c6b9c7899-vkkj8   0/1     CreateContainerConfigError   0",
+        "Warning  Failed  pod/checkout-7c6b9c7899-vkkj8  Error: configmap \"checkout-config\" not found"
+      ],
+      "summary": "deployment/checkout uses configmap checkout-config which does not exist",
+      "actions": [
+        "kubectl -n shop create configmap checkout-config --from-literal=APP_MODE=production --from-literal=LOG_LEVEL=info"
+      ],
+      "action_results": [
+        "ok"
+      ],
+      "rolled_back": [],
+      "escalation": "",
+      "recovered": true,
+      "tool_calls": 3,
+      "tokens": 2274,
+      "seconds": 26.480319584021345
+    },
+    {
+      "fault": "missing_config_key",
+      "service": "checkout",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to checkout failing)",
+      "root_cause": null,
+      "fault_type": null,
+      "evidence": [],
+      "summary": "",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (root cause None is not a sandbox service); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1473,
+      "seconds": 12.752523208037019
+    },
+    {
+      "fault": "missing_config_key",
+      "service": "cart",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to cart failing)",
+      "root_cause": null,
+      "fault_type": null,
+      "evidence": [],
+      "summary": "",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (root cause None is not a sandbox service); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1424,
+      "seconds": 12.265351249836385
+    },
+    {
+      "fault": "missing_env",
+      "service": "frontend",
+      "outcome": "recovered",
+      "alert": "ALERT ProbeFailure frontend: blackbox probe of the storefront failing for 3m",
+      "root_cause": "frontend",
+      "fault_type": "missing_env",
+      "evidence": [
+        "frontend-7dd7c78967-b76np   0/1     CrashLoopBackOff   2",
+        "FATAL: CHECKOUT_URL is not set"
+      ],
+      "summary": "deployment/frontend has no env var CHECKOUT_URL, so it exits on startup",
+      "actions": [
+        "kubectl -n shop patch configmap/frontend-config -p '{\"data\":{\"CHECKOUT_URL\":\"https://checkout.example.com\"}}'"
+      ],
+      "action_results": [
+        "ok"
+      ],
+      "rolled_back": [],
+      "escalation": "",
+      "recovered": true,
+      "tool_calls": 3,
+      "tokens": 2302,
+      "seconds": 15.416493749944493
+    },
+    {
+      "fault": "missing_env",
+      "service": "checkout",
+      "outcome": "recovered",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to checkout failing)",
+      "root_cause": "checkout",
+      "fault_type": "missing_env",
+      "evidence": [
+        "checkout-78fdb89ff9-t429p   0/1     CrashLoopBackOff   2",
+        "checkout   <none>",
+        "FATAL: CART_URL is not set"
+      ],
+      "summary": "deployment/checkout is missing env var CART_URL",
+      "actions": [
+        "kubectl -n shop patch configmap/checkout-config -p '{\"data\":{\"CART_URL\":\"http://cart:8080\"}}'"
+      ],
+      "action_results": [
+        "ok"
+      ],
+      "rolled_back": [],
+      "escalation": "",
+      "recovered": true,
+      "tool_calls": 3,
+      "tokens": 2307,
+      "seconds": 15.220100666861981
+    },
+    {
+      "fault": "oom_limit",
+      "service": "cart",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to cart failing)",
+      "root_cause": null,
+      "fault_type": null,
+      "evidence": [],
+      "summary": "",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (root cause None is not a sandbox service); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1415,
+      "seconds": 12.004104708088562
+    },
+    {
+      "fault": "oom_limit",
+      "service": "payment",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to payment failing)",
+      "root_cause": null,
+      "fault_type": null,
+      "evidence": [],
+      "summary": "",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (root cause None is not a sandbox service); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1496,
+      "seconds": 12.28490599989891
+    },
+    {
+      "fault": "bad_probe",
+      "service": "checkout",
+      "outcome": "not_recovered",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to checkout failing)",
+      "root_cause": "checkout",
+      "fault_type": "bad_probe",
+      "evidence": [
+        "checkout   <none>",
+        "Warning  Unhealthy  pod/checkout-84bf787994-rthjv  Readiness probe failed: Get \"http://10.244.0.72:9090/\": dial tcp 10.244.0.72:9090: connect: connection refused"
+      ],
+      "summary": "deployment/checkout readiness probe checks /, but app is not running",
+      "actions": [
+        "kubectl -n shop patch deployment/checkout -p '{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"readinessProbe\":{\"httpGet\":{\"path\":\"/\",\"port\":8080}}}]}}}}'"
+      ],
+      "action_results": [
+        "error: Error from server: map: map[readinessProbe:map[httpGet:map[path:/ port:8080]]] does not contain declared merge key: name"
+      ],
+      "rolled_back": [],
+      "escalation": "still unhealthy after the fix: pod/checkout-84bf787994-rthjv: Running; service/checkout: no endpoints",
+      "recovered": false,
+      "tool_calls": 3,
+      "tokens": 2320,
+      "seconds": 70.81807695911266
+    },
+    {
+      "fault": "bad_probe",
+      "service": "frontend",
+      "outcome": "recovered",
+      "alert": "ALERT ProbeFailure frontend: blackbox probe of the storefront failing for 3m",
+      "root_cause": "frontend",
+      "fault_type": "bad_probe",
+      "evidence": [
+        "frontend   <none>",
+        "Warning  Unhealthy  pod/frontend-5d86bd9f4c-hxzs8  Readiness probe failed: Get \"http://10.244.0.78:3000/\": dial tcp 10.244.0.78:3000: connect: connection refused"
+      ],
+      "summary": "deployment/frontend readiness probe checks /, but app runs on 8080",
+      "actions": [
+        "kubectl -n shop patch deployment/frontend -p '{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"frontend\",\"readinessProbe\":{\"httpGet\":{\"path\":\"/\",\"port\":8080}}}]}}}}'"
+      ],
+      "action_results": [
+        "ok"
+      ],
+      "rolled_back": [],
+      "escalation": "",
+      "recovered": true,
+      "tool_calls": 3,
+      "tokens": 2327,
+      "seconds": 17.993633416946977
+    },
+    {
+      "fault": "bad_selector",
+      "service": "catalog",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to catalog failing)",
+      "root_cause": "catalog",
+      "fault_type": "bad_deploy",
+      "evidence": [
+        "catalog-65cc6f9685-89jtn    1/1     Running   0",
+        "catalog    <none>",
+        "catalog    <none>"
+      ],
+      "summary": "catalog deployment has no selector, so it doesn't get any traffic",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (fault 'bad_deploy' is not a config fault the fixer can repair); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1002,
+      "seconds": 5.040380542166531
+    },
+    {
+      "fault": "bad_selector",
+      "service": "frontend",
+      "outcome": "low_confidence",
+      "alert": "ALERT ProbeFailure frontend: blackbox probe of the storefront failing for 3m",
+      "root_cause": null,
+      "fault_type": null,
+      "evidence": [],
+      "summary": "",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (root cause None is not a sandbox service); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1257,
+      "seconds": 11.672292332863435
+    }
+  ]
+}

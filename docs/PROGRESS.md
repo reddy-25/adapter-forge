@@ -339,3 +339,8 @@ request, so other projects that had waited ~3 h could run. E2 queues after that.
   pods are Ready, the InferencePool is accepted, and the simulator answers `/v1/models` and chat for the adapter
   names. The request did not go through a Gateway (no gateway controller in the kind cluster), so EPP routing
   itself is not exercised. That belongs to the CUDA run.
+
+**kind (live) results, batch E3, stale events cleared** (recorded automatically 2026-12-31 10:07 UTC):
+
+- Orchestrator on kind, free-form: n=14, recovered 0.50, root cause top-1 0.64, low confidence 0.43, wrong fix 0.07, setup errors 0.00, mean time to recovery 18.0 s.
+- Orchestrator on kind, constrained decoding: n=14, recovered 0.79, root cause top-1 1.00, low confidence 0.07, wrong fix 0.14, setup errors 0.00, mean time to recovery 15.1 s.
