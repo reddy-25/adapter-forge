@@ -15,6 +15,8 @@ run $F eval ledger --model $BASE --adapter outputs/ledger-m1-qlora/adapter --ver
 run $F eval ledger --model $BASE --adapter outputs/ledger-m1-qlora/adapter --quant 4bit --version v1 --limit 100 --label m1-qlora-4bitbase
 run $F promote ledger --task ledger --version v1 --split val --limit 100
 
+run $F eval promql --reference --version v1 --limit 100 --concurrency 2 --label ref-gemma3-4b
+curl -s localhost:11434/api/generate -d '{"model":"gemma3:4b","keep_alive":0}' >/dev/null
 run $F train --config configs/promql/promql-m1-lora.yaml
 run $F eval promql --model $BASE --adapter outputs/promql-m1-lora/adapter --version v1 --limit 100 --label m1-lora
 run $F promote promql --task promql --version v1 --split val --limit 100

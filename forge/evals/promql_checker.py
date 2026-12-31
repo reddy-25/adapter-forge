@@ -43,15 +43,21 @@ class HttpPromClient:
         data: dict[str, Any] = resp.json()
         if data.get("status") != "success":
             return QueryOutcome(False, {}, str(data.get("error", resp.status_code)))
-        return QueryOutcome(True, normalize(data["data"]))
+        try:
+            return QueryOutcome(True, normalize(data["data"]))
+        except (KeyError, TypeError, ValueError) as e:
+            return QueryOutcome(False, {}, f"unexpected result shape: {e}")
 
 
 def normalize(data: dict[str, Any]) -> Result:
     """Vector → {labels without __name__: value}; scalar → {(): value}. Matrices are not expected for instant
     queries and count as one key per series using the last value."""
     rtype = data["resultType"]
-    if rtype == "scalar":
-        return {frozenset(): float(data["result"][1])}
+    if rtype in ("scalar", "string"):
+        try:
+            return {frozenset(): float(data["result"][1])}
+        except (TypeError, ValueError, IndexError):
+            return {frozenset(): math.nan}
     out: Result = {}
     for item in data["result"]:
         labels = frozenset((k, v) for k, v in item["metric"].items() if k != "__name__")

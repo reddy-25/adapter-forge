@@ -47,3 +47,7 @@ def test_splits_are_template_disjoint_and_references_fully_rendered():
 @pytest.mark.parametrize("text", ["", "   "])
 def test_empty_prediction_invalid(text):
     assert not score_one(FakeProm({"ref": QueryOutcome(True, {})}), text, "ref", 0).valid
+
+
+def test_string_result_does_not_crash_scoring():
+    assert normalize({"resultType": "string", "result": [0, "abc"]})

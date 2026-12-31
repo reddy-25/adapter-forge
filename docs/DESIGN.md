@@ -178,20 +178,32 @@ alert / request
 ```
 forge/            python package
   core/           settings, structured logging, OpenTelemetry, composition root (constructor injection)
-  data/           generators and loaders per adapter
-  train/          SFT (and later GRPO) entry points, device + quant handling, MLflow tracking/registry
-  evals/          checkers per adapter, eval runner (base / adapter / frontier)
-  router/         embedding classifier (interface + `none` fallback today)
-  serve/          API in front of vLLM: controllers / services / repositories / models
-  tools/          (planned) MCP clients and embedding-based tool selection
-  orchestrator/   (planned) SRE diagnose → fix → verify pipeline
-configs/          YAML per adapter run and sweep
-scripts/spike/    milestone 0 measurement scripts
-sandbox/          (planned) kind configs, fault injectors, OTel Demo, Jenkins, Prometheus, MCP servers
-deploy/           (planned) vLLM and llm-d manifests
-docker-compose.yml  MLflow + Postgres today; Prometheus, Jenkins later
-docs/             DESIGN.md, spike.md, writeup.md (when shipped)
+  tasks/          one Task per adapter (load, prompt, score) + registry; everything below talks to this interface
+  data/           generators per adapter (ledger, promql, jenkins, rca, k8s_fix) and the versioned example store
+  train/          SFT, device + quant handling, Optuna sweeps, MLflow tracking/registry, eval-gated promotion
+  evals/          checkers per adapter, generic eval runner (local HF, any OpenAI-compatible server), error analysis
+  sandbox/        shop app manifests, fault injectors, health simulator, policy layer, kubectl subset, kind backend
+  tools/          MCP servers (Kubernetes, Prometheus, Jenkins), cluster backends, embedding tool selection
+  router/         embedding + logistic-regression router with `none` fallback and threshold
+  orchestrator/   SRE diagnose → fix → verify pipeline with budgets, rollback and tracing; end-to-end eval
+  serve/          API in front of vLLM (controllers / services / repositories / models), registry-backed serve plan,
+                  demo page
+configs/          YAML per adapter run and sweep (m1 configs generated from the sweep's best params)
+scripts/          spike scripts, batch scripts per milestone, lock wrapper, live checks, serving bench
+deploy/llm-d/     InferencePool + EPP + HTTPRoute; CUDA vLLM overlay and kind simulator overlay
+docker-compose.yml  MLflow + Postgres; seeded Prometheus (profile promql, port 8190)
+docs/             DESIGN.md, spike.md, PROGRESS.md (dated log), writeup.md
 ```
+
+### Implementation notes (milestones 1–4)
+- Every adapter is a `Task`; the trainer, sweep runner, eval runner and promotion gate take a task by injection.
+- Datasets are versioned JSONL with a manifest (groups per split + sha256); splits are by template / phrasing /
+  (fault, service) scenario, never by row.
+- The sandbox models the shop app as real manifests whose busybox workloads check their own requirements, so the
+  offline simulator and kind agree (checked by `scripts/m2/live_check.py`). Observations from both are rendered by
+  the same function. Every write, offline or live, passes the policy layer.
+- Reference outputs for the new adapters are rendered from the generator's ground truth (no frontier key, see
+  PROGRESS.md); the frontier path in the eval runner is implemented but not run.
 
 ## 11. Milestones
 
