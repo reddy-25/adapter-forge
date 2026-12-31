@@ -37,3 +37,10 @@ run curl -s localhost:8191/v1/models
 run curl -s localhost:8191/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"rca","messages":[{"role":"user","content":"hi"}],"max_tokens":8}'
 kill $PF
 echo "=== $(date -u +%H:%M:%S) batch E2 done"
+
+# Record and push the results (runs unattended; repo-local commit identity, token only in a per-command header)
+run .venv/bin/python scripts/m4/record_e2.py
+git add docs/PROGRESS.md evals/results && git commit -q -m "Milestone 4 kind results (batch E2)" && {
+  T=$(security find-generic-password -a reddy-25 -s github-reddy-25 -w)
+  git -c http.extraHeader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$T" | base64)" push -q origin main
+}
