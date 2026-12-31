@@ -230,3 +230,35 @@ The three errors are all generic requests that went to an adapter (one each to j
 i.e. "general devops question" looks like an adapter task. That is the cheap direction to be wrong in (an adapter
 still answers in its format); the 1% target is met, but the `none` class is small (5 test templates) and the
 number is noisy.
+
+**Serving** (vLLM 0.36 + vllm-metal, `.venv-vllm`; base + the 5 registry champions as LoRA modules, r ≤ 32,
+`--gpu-memory-utilization 0.45`, `--max-num-seqs 64`; MLX on the Apple GPU, not PyTorch):
+
+Served scores vs local PyTorch on the same first-N test examples (`--extra-body` thinking off):
+
+| adapter (n) | local PyTorch MPS | vLLM-Metal |
+|---|---|---|
+| ledger (50) exact | 0.68 | 0.68 |
+| promql (50) execution | 0.44 | 0.40 |
+| jenkins-pipeline (30) all pass | 0.867 | 0.867 |
+| rca (50) correct | 0.70 | 0.68 |
+| k8s-fix (50) fixed | 0.88 | 0.88 |
+
+The PEFT adapters load into vLLM as they are; small differences come from the different kernels (MLX vs PyTorch),
+both greedy.
+
+Mixed-adapter load (requests spread over base + 5 adapters, prompts from each test split, real output lengths):
+
+| concurrency | requests | output tok/s | p50 latency | p95 latency |
+|---|---|---|---|---|
+| 8 | 16 | 76 | 5.5 s | 20.9 s |
+| 32 | 64 | 157 | 13.3 s | 36.2 s |
+
+That is a laptop GPU shared with Docker and other jobs, with six different LoRA targets in every batch. The spike
+measured 334 tok/s with one adapter at 48 concurrent requests. These numbers say nothing about GPU servers.
+
+**Router end to end** (77 held-out requests through the forge API → router → vLLM): the answering adapter was the
+expected one for 96.1% of requests. The router adds 15.5 ms at p50 (one Ollama embedding call + logistic
+regression); end-to-end p50 was 2.0 s at 64 output tokens. The API run had thinking off. A first simulator run of
+the SRE loop did not (no `.env`, the setting defaulted to empty), so every adapter answer began with a think block
+and the loop stopped on low confidence. Thinking off is now the code default, and that run was discarded.

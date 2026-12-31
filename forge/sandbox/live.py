@@ -3,6 +3,7 @@ API (rendered exactly like the simulator's) and wait for health. Same command la
 
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import time
@@ -56,9 +57,32 @@ def reset_namespace() -> None:
         time.sleep(1)
 
 
+# busybox as PID 1 ignores SIGTERM, so pods would take the default 30 s to stop; with the Recreate strategy the new
+# ReplicaSet (and its rollout history) would not exist until then. Live-only deploy detail, not part of the data.
+GRACE_S = 1
+
+
 def apply(cluster: Cluster) -> None:
-    doc = {"apiVersion": "v1", "kind": "List", "items": cluster.manifests()}
+    items = copy.deepcopy(cluster.manifests())
+    for m in items:
+        if m.get("kind") == "Deployment":
+            m["spec"]["template"]["spec"]["terminationGracePeriodSeconds"] = GRACE_S
+    doc = {"apiVersion": "v1", "kind": "List", "items": items}
     kubectl("apply", "-f", "-", stdin=json.dumps(doc))
+
+
+def configmap_refs(obj: Any) -> set[str]:
+    """ConfigMap names a manifest references (envFrom, env valueFrom, volumes)."""
+    found: set[str] = set()
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("configMapRef", "configMapKeyRef", "configMap") and isinstance(v, dict) and "name" in v:
+                found.add(str(v["name"]))
+            found |= configmap_refs(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            found |= configmap_refs(v)
+    return found
 
 
 def deploy_broken(healthy: Cluster, broken: Cluster, timeout_s: float = 90) -> None:
@@ -69,7 +93,13 @@ def deploy_broken(healthy: Cluster, broken: Cluster, timeout_s: float = 90) -> N
     for name in set(healthy.configmaps) - set(broken.configmaps):
         kubectl("delete", "configmap", name, "-n", NAMESPACE)
     apply(broken)
-    time.sleep(3)
+    # A changed or deleted ConfigMap does not restart running pods; the fault shows at the next restart, so restart
+    # the deployments that read one (their template is unchanged, so no other revision is added).
+    changed = {n for n in healthy.configmaps if healthy.configmaps[n] != broken.configmaps.get(n)}
+    for name, dep in broken.deployments.items():
+        if dep == healthy.deployments.get(name) and configmap_refs(dep) & changed:
+            kubectl("rollout", "restart", f"deployment/{name}", "-n", NAMESPACE)
+    time.sleep(5)
 
 
 def _get(kind: str) -> list[dict[str, Any]]:
