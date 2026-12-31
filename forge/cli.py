@@ -42,6 +42,14 @@ def _data(args: argparse.Namespace, _: Container) -> None:
             from forge.data.jenkins.dataset import build as build_jenkins
 
             info, splits = build_jenkins(seed=args.seed, **sizes)
+        elif args.task == "rca":
+            from forge.data.rca.dataset import build as build_rca
+
+            info, splits = build_rca(seed=args.seed, **sizes)
+        elif args.task == "k8s-fix":
+            from forge.data.k8s_fix.dataset import build as build_k8s
+
+            info, splits = build_k8s(seed=args.seed, **sizes)
         else:
             raise ConfigError(f"no generator for {args.task}")
         path = store.write(root, args.task, args.version, info, splits)
@@ -199,7 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(required=True)
 
     d = sub.add_parser("data", help="generate a dataset")
-    d.add_argument("task", choices=["ledger", "promql", "jenkins-pipeline"])
+    d.add_argument("task", choices=TASK_NAMES)
     d.add_argument("--version", required=True)
     d.add_argument("--root", default="data")
     d.add_argument("--seed", type=int, default=7)

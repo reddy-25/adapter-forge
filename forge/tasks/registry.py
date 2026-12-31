@@ -6,7 +6,7 @@ from forge.core.config import Settings
 from forge.core.errors import ConfigError
 from forge.tasks.base import Task
 
-TASK_NAMES = ("ledger", "promql", "jenkins-pipeline")
+TASK_NAMES = ("ledger", "promql", "jenkins-pipeline", "rca", "k8s-fix")
 
 
 def build_task(name: str, settings: Settings) -> Task:
@@ -29,4 +29,12 @@ def build_task(name: str, settings: Settings) -> Task:
                 settings.jenkins_url, settings.jenkins_user, settings.jenkins_token.get_secret_value()
             )
         return JenkinsTask(linter)
+    if name == "rca":
+        from forge.tasks.rca import RcaTask
+
+        return RcaTask()
+    if name == "k8s-fix":
+        from forge.tasks.k8s_fix import K8sFixTask
+
+        return K8sFixTask()
     raise ConfigError(f"unknown task {name!r}; known: {', '.join(TASK_NAMES)}")
