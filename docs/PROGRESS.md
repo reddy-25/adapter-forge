@@ -111,3 +111,96 @@ Without that the reference scored 0.05, because Prometheus parses a backticked q
 predictions were re-scored with `scripts/rescore.py`. Adapter errors are concentrated in unseen template families
 (latency quantiles, averages, `by` labels): the adapter writes valid PromQL but generalizes the grouping badly from
 200 examples. Promoted as the first promql champion (val 0.47, above the floor).
+
+#### Jenkins pipeline (offline checker: structural lint + every requested construct present; test n=50, phrasings unseen in training)
+
+| model | lint pass | construct recall | all pass |
+|---|---|---|---|
+| base Qwen3-1.7B | 0.28 | 0.46 | 0.00 |
+| gemma3:4b reference | 0.68 | 0.43 | 0.02 |
+| jenkins-pipeline LoRA (160 ex, 20 steps, 8.6 min, 7.2 GB) | 1.00 | 0.98 | **0.84** |
+
+The first attempt at per-device batch 4 and seq 1024 ran at 87 s/step: the trainer reached 14 GB with swap full
+(the Docker VM holds another ~8 GB). Stopped and re-run at per-device batch 1 (same effective batch 8): 21–27 s/step.
+Configs with seq > 768 now use batch 1. **Error analysis:** all 8 failures come from one test phrasing (a numbered
+list), and in every one the adapter left out `retry`. The other test phrasing passed 25/25. Promoted as the first
+jenkins-pipeline champion. The real Jenkins declarative linter (`JENKINS_URL`) was not run.
+
+### Milestone 2: Kubernetes sandbox, fault injectors, rca + k8s-fix adapters, MCP tools
+
+**Built:** the shop app (frontend, checkout, payment, cart, catalog) as real Deployments / Services / ConfigMaps
+whose busybox workloads check their own requirements at start (config key present, env set, memory allocation
+under the limit, probe path served), so a broken manifest fails the same way on kind as in the offline simulator.
+Seven config-level fault injectors (image_pull, missing_configmap, missing_config_key, missing_env, oom_limit,
+bad_probe, bad_selector); an offline health simulator; a policy layer (namespace allowlist, verb allowlist, no
+deletes of Services/PVCs/namespaces, no scale to 0, no `--force`); a kubectl-subset interpreter (set image/env/
+resources, patch strategic/merge/json, create configmap, rollout undo/restart, scale); one observation renderer
+shared by the simulator and kind. Synthetic incident bundles for rca (the 7 config faults plus 5 app-level faults:
+bad_deploy, dependency_down, connection_exhaustion, slow_dependency, memory_leak), split by (fault, service)
+scenario, so every test scenario is unseen. Three thin MCP servers (Kubernetes 22 tools, Prometheus 9, Jenkins 9)
+on the mcp 2.x SDK, all writes through the policy layer; embedding-based tool selection.
+
+**k8s-fix** (single turn: observation → diagnosis + kubectl commands; scored by applying the commands to the
+broken cluster in the simulator; test n=100, (fault, service) scenarios unseen):
+
+| model | valid JSON | fixed | fault label right | blocked by policy | failed commands |
+|---|---|---|---|---|---|
+| base Qwen3-1.7B | 0.58 | 0.00 | 0.37 | 0.06 | 0.42 |
+| gemma3:4b reference | 0.98 | 0.23 | 0.63 | 0.00 | 0.57 |
+| k8s-fix LoRA (160 ex, 20 steps, 9.8 min, 8.2 GB) | 1.00 | **0.86** | 0.64 | 0.00 | 0.00 |
+
+- The policy layer did its job on the base model: 6 answers tried things like `kubectl delete service catalog` or
+  `scale --force`, and were blocked and scored as not fixed.
+- The reference knows kubectl but not this cluster: it invents image tags and uses `set image` without a container
+  name, so 57% of its commands fail. The adapter learned the cluster's conventions, which is the point of an
+  adapter, and also why the comparison favours it.
+- Adapter misses: `missing_configmap` 9/15 and `bad_probe` 6/14. All 8 bad_probe misses were read as bad_selector
+  (both show as "service has no ready endpoints"), and the patch then broke the selector. The fault *label* swaps
+  missing_config_key ↔ missing_env in all 28 such cases, but the commands still fix both, which is why the fix rate
+  (0.86) is above the label accuracy (0.64).
+
+**rca** (incident bundle → root-cause service, fault type, top-3 suspects, verbatim evidence lines; "correct" = right
+service and fault and evidence quoted verbatim; test n=100, (fault, service) scenarios unseen):
+
+| model | valid JSON | top-1 service | top-3 | fault type | evidence verbatim | correct |
+|---|---|---|---|---|---|---|
+| base Qwen3-1.7B | 0.30 | 0.23 | 0.30 | 0.17 | 0.18 | 0.07 |
+| gemma3:4b reference | 0.89 | 0.73 | 0.84 | 0.56 | 0.48 | 0.25 |
+| rca LoRA (120 ex, 15 steps, 13 min, 11.2 GB) | 0.92 | 0.82 | 0.92 | 0.77 | 0.88 | **0.73** |
+
+- Reference JSON validity includes 3 answers whose closing code fence was cut off at the 320-token budget; the parser
+  now accepts a missing closing fence for every model. 11 more reference answers were cut off mid-JSON (it copies
+  long log lines into evidence) and still count as invalid.
+- Per fault the adapter is strong on everything it saw in some form, and 0/9 on `dependency_down` with redis behind
+  cart (unseen scenario). It quotes the right evidence (`redis up 0`, `dial tcp redis:6379: connection refused`) and
+  then blames the caller (`cart`, connection_exhaustion), with redis in its top-3. The reference also gets 0/9.
+  Fix for next time: more dependency_down scenarios with different callee/caller pairs.
+- `bad_selector` 2/8 for the adapter: the same symptom confusion as k8s-fix.
+
+**Tool selection** (40 MCP tools; does the right tool appear in the top-k by embedding similarity? 60 test cases per
+task family, recall@k = share of the needed tools that are in the top k):
+
+| variant | k8s-fix @5/8/12 | rca @5/8/12 | promql @5/8/12 | jenkins @5/8/12 |
+|---|---|---|---|---|
+| raw tool descriptions, raw request | 0.22 / 0.47 / 0.69 | 0.18 / 0.28 / 0.33 | 0.33 / 0.38 / 0.53 | 0.02 / 0.17 / 0.28 |
+| tool cards + condensed query | 0.42 / **0.72** / 0.91 | 0.23 / 0.30 / 0.36 | 0.48 / 0.50 / 0.58 | 0.50 / 0.58 / 0.75 |
+| cards + condensed + 1 per server | 0.32 / 0.48 / 0.91 | 0.25 / 0.37 / 0.44 | 0.47 / 0.50 / 0.57 | 0.50 / 0.62 / 0.73 |
+
+Schema tokens: all 40 tools = 2,650 tokens; top-8 = 523. Tool cards (a short "use when..." line written per tool)
+plus condensing the observation to its error lines roughly double recall at k=8. The chosen setting (cards +
+condense, k=8; chosen on validation) gets the needed tools 72% of the time for k8s-fix, and only 30% for rca:
+rca needs several read tools across servers, and embedding a whole incident bundle into one query does not pick
+them all. Honest reading: embedding selection is a good pre-filter at k=12, and not enough on its own at k=8 for
+multi-tool tasks.
+
+**First tool call with the base model** (40 sampled test cases, Qwen3-1.7B with the tools in its chat template; is
+the first tool it calls one of the needed tools?):
+
+| tools in the prompt | relevant first call | prompt tokens (mean) |
+|---|---|---|
+| all 40 | 0.175 | 3,165 |
+| top-8 by embedding (cards + condense) | 0.25 | 1,066 |
+| oracle (only the needed tools) | 0.775 | 656 |
+
+Selection cuts the prompt by about two thirds and helps a little. The gap to the oracle shows that tool retrieval,
+not the model, is the bottleneck for a 1.7B model.

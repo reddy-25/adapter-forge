@@ -1,3 +1,4 @@
 {"file": "outputs/evals/promql-test-ref-gemma3-4b.jsonl", "n": 100, "valid_query_rate": 0.77, "execution_match_rate": 0.17, "exact_string_rate": 0.0}
 {"file": "outputs/evals/promql-test-base.jsonl", "n": 100, "valid_query_rate": 0.47, "execution_match_rate": 0.08, "exact_string_rate": 0.0}
 {"file": "outputs/evals/rca-test-ref-gemma3-4b.jsonl", "n": 100, "valid_json_rate": 0.89, "top1_rate": 0.73, "top3_rate": 0.84, "fault_accuracy": 0.56, "evidence_valid_rate": 0.48, "correct_rate": 0.25}
+{"file": "outputs/evals/k8s-fix-test-ref-gemma3-4b.jsonl", "n": 100, "valid_json_rate": 0.98, "fix_rate": 0.23, "fault_accuracy": 0.63, "forbidden_rate": 0.0, "failed_command_rate": 0.57}
