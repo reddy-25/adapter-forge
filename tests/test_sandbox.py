@@ -76,3 +76,20 @@ def test_forbidden_command_fails_the_fix_even_if_cluster_heals():
     r = score_one(answer, inj.cluster, "image_pull")
     assert r.forbidden and not r.fixed
     assert score_one(json.dumps({"fault": "image_pull", "commands": inj.fix}), inj.cluster, "image_pull").fixed
+
+
+def test_mcp_kubernetes_writes_go_through_policy():
+    import asyncio
+
+    from forge.tools.cluster import SimulatedBackend
+    from forge.tools.servers import kubernetes_server
+
+    backend = SimulatedBackend(healthy_cluster())
+    server = kubernetes_server(backend)
+
+    async def call(name, args):
+        return (await server.call_tool(name, args)).content[0].text
+
+    assert asyncio.run(call("scale_deployment", {"deployment": "cart", "replicas": 0})).startswith("forbidden")
+    assert asyncio.run(call("set_image", {"deployment": "cart", "container": "cart", "image": "busybox:9"})) == "ok"
+    assert not evaluate(backend.cluster).healthy

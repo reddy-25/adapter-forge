@@ -186,6 +186,65 @@ def _promote(args: argparse.Namespace, c: Container) -> None:
     )
 
 
+def _tools_eval(args: argparse.Namespace, c: Container) -> None:
+    import random
+
+    from forge.sandbox.world import healthy_cluster
+    from forge.tasks.registry import build_task
+    from forge.tools.cluster import SimulatedBackend
+    from forge.tools.selection import OllamaEmbedder, ToolSelector, tool_defs
+    from forge.tools.selection_eval import cases, first_tool_accuracy, recall_at_k, schema_tokens, write_report
+    from forge.tools.servers import jenkins_server, kubernetes_server, prometheus_server
+    from forge.train.modeling import load_tokenizer
+
+    tools = tool_defs(
+        [
+            kubernetes_server(SimulatedBackend(healthy_cluster())),
+            prometheus_server(c.settings.prometheus_url),
+            jenkins_server("http://127.0.0.1:1"),
+        ]
+    )
+    tcs = []
+    for task in ("k8s-fix", "rca", "promql", "jenkins-pipeline"):
+        tcs += cases(task, build_task(task, c.settings).load(Path(args.root), args.version, args.split)[: args.limit])
+    emb = OllamaEmbedder(c.settings.ollama_base_url.removesuffix("/v1"))
+    ks = (3, 5, 8, 12)
+    report: dict[str, object] = {"n_tools": len(tools), "split": args.split, "n_cases": len(tcs), "recall": {}}
+    for label, hints, cond, per_server in (
+        ("raw", False, False, 0),
+        ("cards+condense", True, True, 0),
+        ("cards+condense+per-server", True, True, 1),
+    ):
+        report["recall"][label] = recall_at_k(ToolSelector(tools, emb, hints, cond), tcs, ks, per_server)  # type: ignore[index]
+    tok = load_tokenizer(args.base_model)
+    report["schema_tokens"] = {
+        "all": schema_tokens(tok, tools),
+        **{f"top{k}": schema_tokens(tok, tools[:k]) for k in ks},
+    }
+    if args.first_call:
+        from forge.train.device import TorchCapabilities, select_device
+        from forge.train.modeling import load_base_model
+
+        device = select_device("auto", TorchCapabilities())
+        model = load_base_model(args.base_model, device, "none").eval()
+        tok.padding_side = "left"
+        sel = ToolSelector(tools, emb)
+        sample = random.Random(0).sample(tcs, min(args.first_call, len(tcs)))
+        by_name = {t.name: t for t in tools}
+        conditions = {
+            "all": lambda case: tools,
+            f"top{args.k}": lambda case: sel.select(case.query, args.k, per_server=0),
+            "oracle": lambda case: [by_name[n] for n in sorted(case.reference)],
+        }
+        first: dict[str, object] = {}
+        report["first_call"] = first
+        for name, fn in conditions.items():
+            acc, mean_tokens = first_tool_accuracy(model, tok, device, sample, fn)
+            first[name] = {"relevant_rate": acc, "mean_prompt_tokens": mean_tokens, "n": len(sample)}
+    write_report(Path(args.out), report)
+    print(json.dumps(report, indent=2))
+
+
 def _analyze(args: argparse.Namespace, _: Container) -> None:
     from forge.evals.analysis import breakdown, load_rows, markdown
 
@@ -257,6 +316,17 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--floor", type=float, default=0.0)
     pr.add_argument("--dry-run", action="store_true")
     pr.set_defaults(fn=_promote)
+
+    te = sub.add_parser("tools-eval", help="tool selection: recall@k, schema tokens, first-call accuracy")
+    te.add_argument("--version", default="v1")
+    te.add_argument("--root", default="data")
+    te.add_argument("--split", default="test", choices=["val", "test"])
+    te.add_argument("--limit", type=int, default=60, help="cases per task")
+    te.add_argument("--base-model", default="Qwen/Qwen3-1.7B")
+    te.add_argument("--first-call", type=int, default=0, help="cases for the first-tool-call check (needs model)")
+    te.add_argument("--k", type=int, default=8)
+    te.add_argument("--out", default="outputs/evals/tools-eval.json")
+    te.set_defaults(fn=_tools_eval)
 
     a = sub.add_parser("analyze", help="per-group error breakdown of a predictions file")
     a.add_argument("--predictions", required=True)

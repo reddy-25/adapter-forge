@@ -62,6 +62,9 @@ def deployment(app: AppSpec, mem_limit: str = "128Mi") -> Manifest:
         "metadata": {"name": app.name, "namespace": NAMESPACE, "labels": {"app": app.name}},
         "spec": {
             "replicas": 1,
+            # Recreate: a broken rollout replaces the pod instead of leaving the old one serving, so the symptom is
+            # visible (and matches the simulator, which models one pod per deployment)
+            "strategy": {"type": "Recreate"},
             "selector": {"matchLabels": {"app": app.name}},
             "template": {
                 "metadata": {"labels": {"app": app.name}},

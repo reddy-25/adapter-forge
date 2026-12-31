@@ -35,6 +35,10 @@ serve = [
   "uvicorn>=0.30",
   "httpx>=0.27",
 ]
+tools = [
+  "mcp>=2.4",
+  "httpx>=0.27",
+]
 dev = [
   "ruff>=0.6",
   "mypy>=1.11",
@@ -63,7 +67,7 @@ packages = ["forge"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["torch.*", "transformers.*", "peft.*", "trl.*", "datasets.*", "mlflow.*", "bitsandbytes.*", "accelerate.*", "optuna.*", "mcp.*", "sklearn.*", "kubernetes.*"]
+module = ["torch.*", "transformers.*", "peft.*", "trl.*", "datasets.*", "mlflow.*", "bitsandbytes.*", "accelerate.*", "optuna.*", "sklearn.*", "kubernetes.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 
