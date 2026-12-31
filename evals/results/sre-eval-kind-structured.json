@@ -1,0 +1,345 @@
+{
+  "backend": "kind",
+  "structured": true,
+  "summary": {
+    "n": 14,
+    "recovery_rate": 0.0,
+    "diagnosis_top1": 0.2857142857142857,
+    "fault_accuracy": 0.14285714285714285,
+    "low_confidence_rate": 0.7142857142857143,
+    "wrong_fix_rate": 0.21428571428571427,
+    "budget_exhausted_rate": 0.0,
+    "error_rate": 0.0,
+    "setup_error_rate": 0.0,
+    "mean_seconds_to_recovery": NaN,
+    "mean_tool_calls": 1.5,
+    "mean_tokens": 2481.785714285714
+  },
+  "runs": [
+    {
+      "fault": "image_pull",
+      "service": "cart",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to cart failing)",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "cart       <none>",
+        "Warning  Unhealthy  pod/payment-558c964876-h5lf2    Readiness probe failed: Get \"http://10.244.0.219:8080/\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+        "Warning  Unhealthy  pod/payment-558c964876-rn8f5    Readiness probe failed: Get \"http://10.244.0.14:8080/\": dial tcp 10.244.0.14:8080: connect: connection refused",
+        "Warning  Unhealthy  pod/payment-558c964876-sczvr    Readiness probe failed: Get \"http://10.244.0.11:8080/\": dial tcp 10.244.0.11:8080: connect: connection refused"
+      ],
+      "summary": "deployment/payment is trying to pull busybox:lates, which doesn't exist; it's using the old image busybox:1.36-alpine",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1983,
+      "seconds": 13.954521416919306
+    },
+    {
+      "fault": "image_pull",
+      "service": "catalog",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to catalog failing)",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "payment-5dc68c5dcb-7kft6  Readiness probe failed: Get \"http://10.244.0.14:8080/\": dial tcp 10.244.0.14:8080: connect: connection refused",
+        "payment-5dc68c5dcb-7kft6  Error: ErrImagePull",
+        "payment-5dc68c5dcb-7kft6  Error: ImagePullBackOff"
+      ],
+      "summary": "deployment/payment pulls busybox:lates (not found) and busybox:1.36-alpine (not found) on startup, then tries to serve it on 8080",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1895,
+      "seconds": 10.275585499824956
+    },
+    {
+      "fault": "missing_configmap",
+      "service": "cart",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to cart failing)",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "cart       <none>",
+        "Warning  Unhealthy  pod/payment-558c964876-q7ch7    Readiness probe failed: Get \"http://10.244.0.219:8080/\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+        "Warning  Failed  pod/payment-5dc68c5dcb-7kft6    Failed to pull image \"busybox:lates\": rpc error: code = NotFound desc = failed to pull and unpack image \"docker.io/library/busybox:lates\": failed to resolve reference \"docker.io/library/busybox:lates\": docker.io/library/busybox:lates: not found"
+      ],
+      "summary": "deployment/payment pulls image busybox:lates (not found) and busybox:1.36-alpine (not found)",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1941,
+      "seconds": 10.785611083032563
+    },
+    {
+      "fault": "missing_configmap",
+      "service": "checkout",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to checkout failing)",
+      "root_cause": "checkout",
+      "fault_type": "image_pull",
+      "evidence": [
+        "checkout   <none>",
+        "Warning  Failed  pod/payment-7d44d9b478-9c9z6  Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: container init was OOM-killed (memory limit too low?),",
+        "Warning  Failed  pod/payment-5dc68c5dcb-7kft6  Error: ErrImagePull",
+        "Warning  Failed  pod/payment-5dc68c5dcb-7kft6  Error: ImagePullBackOff"
+      ],
+      "summary": "deployment/checkout is using busybox:1.36, which is not present in the registry; it's using busybox:lates (from the logs)",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1972,
+      "seconds": 10.7430189170409
+    },
+    {
+      "fault": "missing_config_key",
+      "service": "checkout",
+      "outcome": "not_recovered",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to checkout failing)",
+      "root_cause": "checkout",
+      "fault_type": "image_pull",
+      "evidence": [
+        "checkout-db4fd9d44-6jdwv    0/1     CrashLoopBackOff   2",
+        "Warning  Failed  pod/payment-7d44d9b478-9c9z6  Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: container init was OOM-killed (memory limit too low?)"
+      ],
+      "summary": "deployment/checkout is using busybox:1.36, which is not present in docker.io; it's busybox:lates (from the logs), so it's an image_pull error",
+      "actions": [
+        "kubectl -n shop set image deployment/checkout checkout=busybox:1.36-alpine"
+      ],
+      "action_results": [
+        "ok"
+      ],
+      "rolled_back": [
+        "deployment/checkout: ok"
+      ],
+      "escalation": "still unhealthy after the fix: pod/checkout-6c65f68856-m8frk: ImagePullBackOff; service/checkout: no endpoints",
+      "recovered": false,
+      "tool_calls": 4,
+      "tokens": 3804,
+      "seconds": 77.5195457090158
+    },
+    {
+      "fault": "missing_config_key",
+      "service": "cart",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to cart failing)",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "cart       <none>",
+        "Warning  Unhealthy  pod/payment-558c964876-vr9jc    Readiness probe failed: Get \"http://10.244.0.219:8080/\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+        "Warning  Unhealthy  pod/payment-558c964876-rn8f5  Readiness probe failed: Get \"http://10.244.0.14:8080/\": dial tcp 10.244.0.14:8080: connect: connection refused",
+        "Warning  Unhealthy  pod/payment-558c964876-sczvr  Readiness probe failed: Get \"http://10.244.0.11:8080/\": dial tcp 10.244.0.11:8080: connect: connection refused"
+      ],
+      "summary": "deployment/payment pulls image busybox:lates (not found) and busybox:1.36-alpine (not found) on startup, then tries to run it, but it's not found, so it fails to start",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 2068,
+      "seconds": 14.470424458850175
+    },
+    {
+      "fault": "missing_env",
+      "service": "frontend",
+      "outcome": "low_confidence",
+      "alert": "ALERT ProbeFailure frontend: blackbox probe of the storefront failing for 3m",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "frontend-7dd7c78967-rwrkl   0/1     CrashLoopBackOff   2",
+        "Warning  Unhealthy  pod/payment-558c964876-xm7kl    1/1     Running            0",
+        "Warning  Unhealthy  pod/payment-558c964876-rn8f5  Readiness probe failed: Get \"http://10.244.0.14:8080/\": dial tcp 10.244.0.14:8080: connect: connection refused",
+        "Warning  Unhealthy  pod/payment-558c964876-sczvr  Readiness probe failed: Get \"http://10.244.0.11:8080/\": dial tcp 10.244.0.11:8080: connect: connection refused"
+      ],
+      "summary": "deployment/frontend is deployed with busybox:1.36, but the service frontend is pointing to the wrong IP (10.96.15.42)",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 2035,
+      "seconds": 13.582306458847597
+    },
+    {
+      "fault": "missing_env",
+      "service": "checkout",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to checkout failing)",
+      "root_cause": "checkout",
+      "fault_type": "image_pull",
+      "evidence": [
+        "checkout-78fdb89ff9-k4kjb   0/1     CrashLoopBackOff   2",
+        "Warning  Unhealthy  pod/payment-558c964876-p44sz    Readiness probe failed: Get \"http://10.244.0.219:8080/\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+        "Warning  Unhealthy  pod/payment-558c964876-rn8f5    Readiness probe failed: Get \"http://10.244.0.14:8080/\": dial tcp 10.244.0.14:8080: connect: connection refused",
+        "Warning  Unhealthy  pod/payment-558c964876-sczvr    Readiness probe failed: Get \"http://10.244.0.11:8080/\": dial tcp 10.244.0.11:8080: connect: connection refused"
+      ],
+      "summary": "deployment/checkout is using busybox:1.36, but it's not deployed",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 2050,
+      "seconds": 13.907966499915347
+    },
+    {
+      "fault": "oom_limit",
+      "service": "cart",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to cart failing)",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "cart       <none>",
+        "Warning  Unhealthy  pod/payment-558c964876-rfljv    Readiness probe failed: Get \"http://10.244.0.219:8080/\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+        "Warning  Unhealthy  pod/payment-558c964876-rn8f5  Readiness probe failed: Get \"http://10.244.0.14:8080/\": dial tcp 10.244.0.14:8080: connect: connection refused",
+        "Warning  Unhealthy  pod/payment-558c964876-sczvr  Readiness probe failed: Get \"http://10.244.0.11:8080/\": dial tcp 10.244.0.11:8080: connect: connection refused"
+      ],
+      "summary": "deployment/payment pulls busybox:lates (not found) and busybox:1.36-alpine (not found) on startup, then tries to run them, but they are not found, so it fails to start",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1997,
+      "seconds": 14.09828829090111
+    },
+    {
+      "fault": "oom_limit",
+      "service": "payment",
+      "outcome": "no_fix",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to payment failing)",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "payment-7d44d9b478-9cqm9    0/1     CrashLoopBackOff   2",
+        "Warning  Failed  pod/payment-7d44d9b478-9c9z6  Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: container init was OOM-killed (memory limit too low?)"
+      ],
+      "summary": "deployment/payment pulls busybox:lates (not found) and busybox:1.36-alpine (not found) on startup, then crashes with OOMKilled",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "the fixer proposed no usable command",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 3815,
+      "seconds": 19.80369233386591
+    },
+    {
+      "fault": "bad_probe",
+      "service": "checkout",
+      "outcome": "low_confidence",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to checkout failing)",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "payment-5dc68c5dcb-7kft6    0/1     Running   0",
+        "Warning  Failed  pod/payment-5dc68c5dcb-7kft6  Error: ErrImagePull",
+        "Warning  Failed  pod/payment-5dc68c5dcb-7kft6  Error: ImagePullBackOff",
+        "Warning  Failed  pod/payment-7d44d9b478-9c9z6  Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: container init was OOM-killed (memory limit too low?)"
+      ],
+      "summary": "deployment/payment uses image busybox:lates which does not exist; it was replaced with busybox:1.36-alpine (which also does not exist)",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 1979,
+      "seconds": 11.228508207947016
+    },
+    {
+      "fault": "bad_probe",
+      "service": "frontend",
+      "outcome": "low_confidence",
+      "alert": "ALERT ProbeFailure frontend: blackbox probe of the storefront failing for 3m",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "payment-7d44d9b478-9c9z6    Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: container init was OOM-killed (memory limit too low?)",
+        "Warning  BackOff  pod/payment-7d44d9b478-9c9z6  Back-off restarting failed container payment in pod payment-7d44d9b478-9c9z6_shop(479ed1e4-5d2a-4ec9-acaf-228b072195b1)",
+        "Warning  Failed  pod/payment-7d44d9b478-9c9z6  Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: container init was OOM-killed (memory limit too low?)"
+      ],
+      "summary": "deployment/frontend is using busybox:1.36, which is not present in the registry; it's using busybox:lates (from the bundle)",
+      "actions": [],
+      "action_results": [],
+      "rolled_back": [],
+      "escalation": "diagnosis not trusted (evidence is missing or not quoted from the observation); no change made",
+      "recovered": false,
+      "tool_calls": 1,
+      "tokens": 2039,
+      "seconds": 13.676069875014946
+    },
+    {
+      "fault": "bad_selector",
+      "service": "catalog",
+      "outcome": "not_recovered",
+      "alert": "ALERT HighErrorRate frontend: 5xx ratio above 5% for 5m (calls to catalog failing)",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "Warning  Failed  pod/payment-5dc68c5dcb-7kft6  Error: ErrImagePull",
+        "Warning  Failed  pod/payment-7d44d9b478-9c9z6  Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: container init was OOM-killed (memory limit too low?)"
+      ],
+      "summary": "payment is pulling busybox:lates (not found) and busybox:1.36-alpine (not found), then OOM-killed",
+      "actions": [
+        "kubectl -n shop set image deployment/payment catalog=busybox:1.36"
+      ],
+      "action_results": [
+        "error: error: unable to find container named \"catalog\""
+      ],
+      "rolled_back": [],
+      "escalation": "still unhealthy after the fix: service/catalog: no endpoints",
+      "recovered": false,
+      "tool_calls": 3,
+      "tokens": 3542,
+      "seconds": 74.40970054105856
+    },
+    {
+      "fault": "bad_selector",
+      "service": "frontend",
+      "outcome": "not_recovered",
+      "alert": "ALERT ProbeFailure frontend: blackbox probe of the storefront failing for 3m",
+      "root_cause": "payment",
+      "fault_type": "image_pull",
+      "evidence": [
+        "Warning  Failed  pod/payment-5dc68c5dcb-7kft6  Error: ErrImagePull",
+        "Warning  Failed  pod/payment-7d44d9b478-9c9z6  Error: failed to create containerd task: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: container init was OOM-killed (memory limit too low?)"
+      ],
+      "summary": "payment is unable to pull image 'busybox:lates' and 'busybox:1.36-alpine'",
+      "actions": [
+        "kubectl -n shop set image deployment/frontend payment=busybox:1.36"
+      ],
+      "action_results": [
+        "error: error: unable to find container named \"payment\""
+      ],
+      "rolled_back": [],
+      "escalation": "still unhealthy after the fix: service/frontend: no endpoints",
+      "recovered": false,
+      "tool_calls": 3,
+      "tokens": 3625,
+      "seconds": 74.14205870800652
+    }
+  ]
+}

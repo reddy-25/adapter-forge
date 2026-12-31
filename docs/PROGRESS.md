@@ -312,3 +312,11 @@ checked in batch E2.
 
 **Lock etiquette:** after batch E, the heavy lock was released for at least 45 minutes at the coordinator's
 request, so other projects that had waited ~3 h could run. E2 queues after that.
+
+**kind (live) results, batch E2** (recorded automatically 2026-12-31 08:40 UTC):
+
+- Simulator vs kind, reference fixes: 14 scenarios (7 faults × 2 services); broken on kind 13/14, same broken service as the simulator 13/14, healed by the reference fix 14/14.
+- k8s-fix adapter predictions replayed on kind: 14 examples; fixed on kind 11, in the simulator 11; verdicts agree 14/14.
+- Orchestrator on kind, free-form: n=14, recovered 0.07, root cause top-1 0.14, low confidence 0.86, wrong fix 0.07, setup errors 0.00, mean time to recovery 17.0 s.
+- Orchestrator on kind, constrained decoding: n=14, recovered 0.00, root cause top-1 0.29, low confidence 0.71, wrong fix 0.21, setup errors 0.00, mean time to recovery nan s.
+- llm-d on kind: EPP started with the scheduler config.

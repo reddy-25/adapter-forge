@@ -1,0 +1,361 @@
+{
+  "reference": {
+    "n": 14,
+    "live_broken": 13,
+    "same_target": 13,
+    "healed": 14,
+    "rows": [
+      {
+        "fault": "image_pull",
+        "service": "checkout",
+        "live_broken": true,
+        "live_problems": [
+          "pod/checkout-6756b69df-kt5pp: ImagePullBackOff",
+          "service/checkout: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/checkout: ImagePullBackOff",
+          "service/checkout: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "image_pull",
+        "service": "cart",
+        "live_broken": true,
+        "live_problems": [
+          "pod/cart-67c54f8799-s6qb9: ImagePullBackOff",
+          "service/cart: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/cart: ImagePullBackOff",
+          "service/cart: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "missing_configmap",
+        "service": "cart",
+        "live_broken": true,
+        "live_problems": [
+          "pod/cart-6f955888c6-7wm96: CreateContainerConfigError",
+          "service/cart: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/cart: CreateContainerConfigError",
+          "service/cart: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "missing_configmap",
+        "service": "checkout",
+        "live_broken": true,
+        "live_problems": [
+          "pod/checkout-796c9df788-sfs9n: CreateContainerConfigError",
+          "service/checkout: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/checkout: CreateContainerConfigError",
+          "service/checkout: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "missing_config_key",
+        "service": "frontend",
+        "live_broken": true,
+        "live_problems": [
+          "pod/frontend-97b4cb8f7-dmv5v: CrashLoopBackOff",
+          "service/frontend: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/frontend: CrashLoopBackOff",
+          "service/frontend: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "missing_config_key",
+        "service": "payment",
+        "live_broken": true,
+        "live_problems": [
+          "pod/payment-7fd74bf696-ghxh6: CrashLoopBackOff",
+          "service/payment: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/payment: CrashLoopBackOff",
+          "service/payment: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "missing_env",
+        "service": "checkout",
+        "live_broken": true,
+        "live_problems": [
+          "pod/checkout-86b7566c4f-4jrsq: CrashLoopBackOff",
+          "service/checkout: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/checkout: CrashLoopBackOff",
+          "service/checkout: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "missing_env",
+        "service": "frontend",
+        "live_broken": true,
+        "live_problems": [
+          "pod/frontend-7dd7c78967-7gkhn: CrashLoopBackOff",
+          "service/frontend: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/frontend: CrashLoopBackOff",
+          "service/frontend: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "oom_limit",
+        "service": "checkout",
+        "live_broken": true,
+        "live_problems": [
+          "pod/checkout-bcd8f4f54-pvgf9: CrashLoopBackOff",
+          "service/checkout: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/checkout: OOMKilled",
+          "service/checkout: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "oom_limit",
+        "service": "frontend",
+        "live_broken": false,
+        "live_problems": [],
+        "sim_problems": [
+          "deployment/frontend: OOMKilled",
+          "service/frontend: no ready endpoints"
+        ],
+        "same_target": false,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "bad_probe",
+        "service": "catalog",
+        "live_broken": true,
+        "live_problems": [
+          "pod/catalog-5569b48f57-lx62l: Running",
+          "service/catalog: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/catalog: NotReady",
+          "service/catalog: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "bad_probe",
+        "service": "cart",
+        "live_broken": true,
+        "live_problems": [
+          "pod/cart-65d9cd689-pj2d2: Running",
+          "service/cart: no endpoints"
+        ],
+        "sim_problems": [
+          "deployment/cart: NotReady",
+          "service/cart: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "bad_selector",
+        "service": "payment",
+        "live_broken": true,
+        "live_problems": [
+          "service/payment: no endpoints"
+        ],
+        "sim_problems": [
+          "service/payment: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      },
+      {
+        "fault": "bad_selector",
+        "service": "frontend",
+        "live_broken": true,
+        "live_problems": [
+          "service/frontend: no endpoints"
+        ],
+        "sim_problems": [
+          "service/frontend: no ready endpoints"
+        ],
+        "same_target": true,
+        "fix_results": [
+          "ok"
+        ],
+        "healed": true,
+        "after": []
+      }
+    ]
+  },
+  "adapter_replay": {
+    "n": 14,
+    "agree": 14,
+    "live_fixed": 11,
+    "sim_fixed": 11,
+    "rows": [
+      {
+        "id": "test-00030",
+        "group": "missing_config_key:frontend",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00075",
+        "group": "bad_probe:catalog",
+        "sim_fixed": false,
+        "live_fixed": false
+      },
+      {
+        "id": "test-00069",
+        "group": "bad_selector:frontend",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00016",
+        "group": "missing_config_key:frontend",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00047",
+        "group": "bad_probe:catalog",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00077",
+        "group": "image_pull:payment",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00060",
+        "group": "oom_limit:catalog",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00080",
+        "group": "missing_env:checkout",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00074",
+        "group": "oom_limit:catalog",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00008",
+        "group": "missing_configmap:checkout",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00001",
+        "group": "missing_configmap:checkout",
+        "sim_fixed": false,
+        "live_fixed": false
+      },
+      {
+        "id": "test-00033",
+        "group": "bad_probe:catalog",
+        "sim_fixed": false,
+        "live_fixed": false
+      },
+      {
+        "id": "test-00070",
+        "group": "image_pull:payment",
+        "sim_fixed": true,
+        "live_fixed": true
+      },
+      {
+        "id": "test-00029",
+        "group": "missing_configmap:checkout",
+        "sim_fixed": true,
+        "live_fixed": true
+      }
+    ]
+  }
+}
